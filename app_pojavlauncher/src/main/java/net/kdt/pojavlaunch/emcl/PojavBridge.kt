@@ -110,7 +110,8 @@ object PojavBridge {
         }
     }
 
-    fun javaRuntimePresent(): Boolean {
+    fun javaRuntimePresent(activity: AppCompatActivity): Boolean {
+        Tools.initStorageConstants(activity)
         val runtimes = java.io.File(Tools.MULTIRT_HOME ?: return false)
         return runtimes.exists() && runtimes.listFiles()?.any { it.isDirectory } == true
     }

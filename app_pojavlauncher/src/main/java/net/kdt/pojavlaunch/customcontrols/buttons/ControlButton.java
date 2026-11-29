@@ -8,6 +8,8 @@ import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,6 +30,9 @@ import org.lwjgl.glfw.CallbackBridge;
 @SuppressLint({"ViewConstructor", "AppCompatCustomView"})
 public class ControlButton extends TextView implements ControlInterface {
     private final Paint mRectPaint = new Paint();
+    private final Paint mEmclFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mEmclStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mEmclPath = new Path();
     protected ControlData mProperties;
     private final ControlLayout mControlLayout;
 
@@ -43,8 +48,14 @@ public class ControlButton extends TextView implements ControlInterface {
         setGravity(Gravity.CENTER);
         setAllCaps(LauncherPreferences.PREF_BUTTON_ALL_CAPS);
         setTextColor(Color.WHITE);
+        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        setLetterSpacing(0.06f);
         setPadding(4, 4, 4, 4);
         setTextSize(14); // Nullify the default size setting
+        mEmclFillPaint.setStyle(Paint.Style.FILL);
+        mEmclStrokePaint.setStyle(Paint.Style.STROKE);
+        mEmclStrokePaint.setStrokeWidth(2f);
+        mEmclStrokePaint.setColor(0xB8FFFFFF);
         setOutlineProvider(null); // Disable shadow casting, removing one drawing pass
 
         //setOnLongClickListener(this);
@@ -83,9 +94,41 @@ public class ControlButton extends TextView implements ControlInterface {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        drawEmclKeyShape(canvas);
         super.onDraw(canvas);
-        if (mIsToggled || (!mProperties.isToggle && isActivated()))
-            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), mComputedRadius, mComputedRadius, mRectPaint);
+    }
+
+    /** EMCL 专属按键：切角八边形 + 半透明蓝色玻璃底 + 高亮描边。 */
+    private void drawEmclKeyShape(Canvas canvas) {
+        int width = getWidth();
+        int height = getHeight();
+        if (width <= 0 || height <= 0) return;
+
+        float cut = Math.min(width, height) * 0.24f;
+        float inset = 1.5f;
+        mEmclPath.reset();
+        mEmclPath.moveTo(cut, inset);
+        mEmclPath.lineTo(width - cut, inset);
+        mEmclPath.lineTo(width - inset, cut);
+        mEmclPath.lineTo(width - inset, height - cut);
+        mEmclPath.lineTo(width - cut, height - inset);
+        mEmclPath.lineTo(cut, height - inset);
+        mEmclPath.lineTo(inset, height - cut);
+        mEmclPath.lineTo(inset, cut);
+        mEmclPath.close();
+
+        boolean active = mIsToggled || (!mProperties.isToggle && isActivated());
+        if (active) {
+            mEmclFillPaint.setColor(0xE61E9BFF);
+            mEmclStrokePaint.setColor(0xFFFFFFFF);
+            mEmclStrokePaint.setStrokeWidth(3f);
+        } else {
+            mEmclFillPaint.setColor(0x66236B9C);
+            mEmclStrokePaint.setColor(0x99FFFFFF);
+            mEmclStrokePaint.setStrokeWidth(1.5f);
+        }
+        canvas.drawPath(mEmclPath, mEmclFillPaint);
+        canvas.drawPath(mEmclPath, mEmclStrokePaint);
     }
 
 

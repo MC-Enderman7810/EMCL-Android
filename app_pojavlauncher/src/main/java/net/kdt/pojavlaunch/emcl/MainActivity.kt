@@ -1,5 +1,7 @@
 package net.kdt.pojavlaunch.emcl
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import net.kdt.pojavlaunch.R
 import android.widget.Toast
@@ -142,11 +144,17 @@ fun HomePage(modifier: Modifier = Modifier) {
     var modCount by remember { mutableStateOf(0) }
     var versionCount by remember { mutableStateOf(0) }
     var activeVersion by remember { mutableStateOf<String?>(null) }
+    var javaReady by remember { mutableStateOf(false) }
+    var announcements by remember { mutableStateOf<List<EmclAnnouncement>>(emptyList()) }
+    var latestUpdate by remember { mutableStateOf<EmclUpdate?>(null) }
 
     LaunchedEffect(Unit) {
         modCount = installedModFiles(context).size
         versionCount = installedVersionIds(context).size
         activeVersion = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
+        javaReady = PojavBridge.javaRuntimePresent(context as AppCompatActivity)
+        announcements = EmclRemote.announcements()
+        latestUpdate = EmclRemote.latestUpdate()
     }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
@@ -180,7 +188,7 @@ fun HomePage(modifier: Modifier = Modifier) {
                             val version = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
                             if (version == null) {
                                 Toast.makeText(context, "请先在版本管理中安装游戏版本", Toast.LENGTH_SHORT).show()
-                            } else if (!PojavBridge.javaRuntimePresent()) {
+                            } else if (!PojavBridge.javaRuntimePresent(context as AppCompatActivity)) {
                                 Toast.makeText(context, "请先安装 Java 运行时", Toast.LENGTH_LONG).show()
                             } else {
                                 Thread {
@@ -199,7 +207,7 @@ fun HomePage(modifier: Modifier = Modifier) {
                     ) { Text("启动游戏", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                     Text(
                         if (activeVersion == null) "当前未安装游戏版本"
-                        else "已安装 $activeVersion · Java 运行时缺失",
+                        else "已安装 $activeVersion · " + if (javaReady) "Java 运行时就绪" else "Java 运行时缺失",
                         color = Color(0xFFB9C9D9), fontSize = 11.sp,
                         modifier = Modifier.padding(top = 8.dp)
                     )
@@ -210,7 +218,7 @@ fun HomePage(modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard(modCount.toString(), "已安装模组", Modifier.weight(1f))
                 StatCard(versionCount.toString(), "已下载版本", Modifier.weight(1f))
-                StatCard("缺失", "Java 运行时", Modifier.weight(1f))
+                StatCard(if (javaReady) "就绪" else "缺失", "Java 运行时", Modifier.weight(1f))
             }
         }
         item {
@@ -227,11 +235,38 @@ fun HomePage(modifier: Modifier = Modifier) {
         }
         item {
             SectionTitle("启动器公告")
-            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("欢迎使用 EMCL Android", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("当前为原生 Android 基础版，界面和下载功能正在逐步接入。", fontSize = 11.sp,
-                        color = Color(0xFF60758C), modifier = Modifier.padding(top = 4.dp))
+            val list = announcements.take(3)
+            if (list.isEmpty()) {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("欢迎使用 EMCL Android", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("正在获取官网公告…", fontSize = 11.sp,
+                            color = Color(0xFF60758C), modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            } else {
+                list.forEach { a ->
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(a.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(a.body, fontSize = 11.sp, color = Color(0xFF60758C),
+                                modifier = Modifier.padding(top = 4.dp), maxLines = 3,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        latestUpdate?.let { u ->
+            item {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("最新 Android 版本：${u.version}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("前往官网下载更新", fontSize = 11.sp, color = EmclBlue,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
             }
         }
@@ -538,12 +573,14 @@ fun VersionPage(modifier: Modifier = Modifier) {
 
 @Composable
 fun SettingsPage(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val javaReady = remember { PojavBridge.javaRuntimePresent(context as AppCompatActivity) }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
         item { PageHeader("设置", "目录、Java、内存与主题") }
         item {
             Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(18.dp)) {
-                    SettingRow("Java 运行时", "未安装")
+                    SettingRow("Java 运行时", if (javaReady) "已安装" else "未安装")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("游戏目录", "/storage/emulated/0/EMCL")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -551,6 +588,18 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("版本隔离", "开启")
                 }
+            }
+        }
+        item {
+            TextButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.emcl.life/download.html"))
+                    )
+                },
+                modifier = Modifier.padding(horizontal = 18.dp)
+            ) {
+                Text("检查更新 / 打开官网下载页", fontSize = 12.sp)
             }
         }
     }
