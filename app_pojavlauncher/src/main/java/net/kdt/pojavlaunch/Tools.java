@@ -334,6 +334,13 @@ public final class Tools {
             String dirPath = versionSpecificNativesDir.getAbsolutePath();
             javaArgList.add("-Djava.library.path="+dirPath+":"+Tools.NATIVE_LIB_DIR);
             javaArgList.add("-Djna.boot.library.path="+dirPath);
+        } else {
+            // EMCL: version-specific natives were not downloaded, use the APK natives directly.
+            String nativePath = Tools.NATIVE_LIB_DIR;
+            javaArgList.add("-Djava.library.path="+nativePath);
+            javaArgList.add("-Djna.boot.library.path="+nativePath);
+            javaArgList.add("-Dorg.lwjgl.librarypath="+nativePath);
+            javaArgList.add("-Dorg.lwjgl.util.Debug=true");
         }
 
         javaArgList.addAll(Arrays.asList(getMinecraftJVMArgs(versionId, gamedir)));
@@ -564,7 +571,7 @@ public final class Tools {
             }
         }
         // Remove the ':' at the end
-        libStr.setLength(libStr.length() - 1);
+        if (libStr.length() > 0) libStr.setLength(libStr.length() - 1);
         return libStr.toString();
     }
 

@@ -42,6 +42,9 @@ object PojavBridge {
             .putString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, key)
             .apply()
 
+        unpackComponents(activity)
+        prepareNatives()
+
         val versionInfo = Tools.getVersionInfo(versionId)
         if (!NewJREUtil.installNewJreIfNeeded(activity, versionInfo)) {
             throw RuntimeException("缺少兼容的 Java 运行时")
@@ -53,6 +56,44 @@ object PojavBridge {
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             activity.startActivity(intent)
+        }
+    }
+
+    private fun unpackComponents(activity: AppCompatActivity) {
+        val assets = activity.assets
+        val root = Tools.DIR_GAME_HOME ?: return
+        for (component in listOf("caciocavallo", "caciocavallo17", "lwjgl3")) {
+            val target = java.io.File(root, component)
+            target.mkdirs()
+            val names = assets.list("components/$component") ?: continue
+            for (name in names) {
+                runCatching {
+                    Tools.copyAssetFile(
+                        activity,
+                        "components/$component/$name",
+                        target.absolutePath,
+                        false
+                    )
+                }
+            }
+        }
+    }
+
+    private fun prepareNatives() {
+        val root = Tools.DIR_DATA ?: return
+        val src = java.io.File(Tools.NATIVE_LIB_DIR)
+        val dst = java.io.File(root, "natives")
+        dst.mkdirs()
+        val copies = mapOf(
+            "liblwjgl.so" to "liblwjgl64.so",
+            "libopenal.so" to "libopenal64.so"
+        )
+        for ((from, to) in copies) {
+            val input = java.io.File(src, from)
+            val output = java.io.File(dst, to)
+            if (input.exists() && !output.exists()) {
+                runCatching { input.copyTo(output, overwrite = true) }
+            }
         }
     }
 

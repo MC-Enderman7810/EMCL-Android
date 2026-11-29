@@ -415,6 +415,7 @@ fun VersionPage(modifier: Modifier = Modifier) {
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var installProgress by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(selectedVersion(context)) }
+    var filter by remember { mutableStateOf("") }
 
     fun load() {
         scope.launch {
@@ -445,6 +446,15 @@ fun VersionPage(modifier: Modifier = Modifier) {
                 }
             }
         }
+        item {
+            OutlinedTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                singleLine = true,
+                placeholder = { Text("筛选版本，如 1.7.10", fontSize = 12.sp) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)
+            )
+        }
         if (installProgress.isNotEmpty()) {
             item {
                 Text(installProgress, fontSize = 10.sp, color = EmclBlue,
@@ -460,7 +470,10 @@ fun VersionPage(modifier: Modifier = Modifier) {
                 }
             }
         }
-        items(versions) { v ->
+        items(versions.filter {
+            val f = filter.replace('。', '.').replace('．', '.')
+            f.isBlank() || it.id.contains(f, ignoreCase = true)
+        }) { v ->
             Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(12.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

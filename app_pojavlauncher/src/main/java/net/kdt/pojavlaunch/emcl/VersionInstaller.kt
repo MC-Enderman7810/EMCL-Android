@@ -2,6 +2,9 @@ package net.kdt.pojavlaunch.emcl
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -98,13 +101,23 @@ suspend fun installVersion(
             val objects = JSONObject(indexFile.readText(Charsets.UTF_8)).optJSONObject("objects")
             if (objects != null) {
                 val keys = objects.keys().asSequence().toList()
-                keys.forEachIndexed { index, key ->
-                    val entry = objects.optJSONObject(key) ?: return@forEachIndexed
+                val pending = keys.mapNotNull { key ->
+                    val entry = objects.optJSONObject(key) ?: return@mapNotNull null
                     val hash = entry.optString("hash")
-                    if (hash.length < 2) return@forEachIndexed
-                    if (index % 50 == 0) onProgress("下载资源对象 ${index + 1}/${keys.size}…")
-                    val target = File(root, "assets/objects/${hash.take(2)}/$hash")
-                    downloadFile("https://resources.download.minecraft.net/${hash.take(2)}/$hash", target)
+                    if (hash.length < 2) null else hash
+                }
+                var done = 0
+                pending.chunked(12).forEach { batch ->
+                    coroutineScope {
+                        batch.map { hash ->
+                            async {
+                                val target = File(root, "assets/objects/${hash.take(2)}/$hash")
+                                downloadFile("https://resources.download.minecraft.net/${hash.take(2)}/$hash", target)
+                            }
+                        }.awaitAll()
+                    }
+                    done += batch.size
+                    onProgress("下载资源对象 $done/${pending.size}…")
                 }
             }
         }
