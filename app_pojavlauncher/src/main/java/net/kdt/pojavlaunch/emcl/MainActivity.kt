@@ -190,8 +190,6 @@ fun HomePage(modifier: Modifier = Modifier) {
                             val version = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
                             if (version == null) {
                                 Toast.makeText(context, "请先在版本管理中安装游戏版本", Toast.LENGTH_SHORT).show()
-                            } else if (!PojavBridge.javaRuntimePresent(context as AppCompatActivity)) {
-                                Toast.makeText(context, "请先安装 Java 运行时", Toast.LENGTH_LONG).show()
                             } else {
                                 Thread {
                                     try {
