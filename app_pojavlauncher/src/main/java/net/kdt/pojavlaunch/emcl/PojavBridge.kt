@@ -19,7 +19,7 @@ object PojavBridge {
         Tools.initStorageConstants(activity)
 
         val account = MinecraftAccount().apply {
-            username = "Player"
+            username = EmclAccount.name(activity)
             accessToken = "0"
             clientToken = "0"
             profileId = "00000000-0000-0000-0000-000000000000"

@@ -147,12 +147,14 @@ fun HomePage(modifier: Modifier = Modifier) {
     var javaReady by remember { mutableStateOf(false) }
     var announcements by remember { mutableStateOf<List<EmclAnnouncement>>(emptyList()) }
     var latestUpdate by remember { mutableStateOf<EmclUpdate?>(null) }
+    var accountName by remember { mutableStateOf("Player") }
 
     LaunchedEffect(Unit) {
         modCount = installedModFiles(context).size
         versionCount = installedVersionIds(context).size
         activeVersion = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
         javaReady = PojavBridge.javaRuntimePresent(context as AppCompatActivity)
+        accountName = EmclAccount.name(context)
         announcements = EmclRemote.announcements()
         latestUpdate = EmclRemote.latestUpdate()
     }
@@ -229,7 +231,7 @@ fun HomePage(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickCard("账户管理", "未登录", Icons.Filled.Person, Modifier.weight(1f))
+                QuickCard("账户管理", accountName, Icons.Filled.Person, Modifier.weight(1f))
                 QuickCard("联机服务器", "推荐 · 状态", Icons.Filled.Star, Modifier.weight(1f))
             }
         }
@@ -578,6 +580,8 @@ fun SettingsPage(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<EmclUpdate?>(null) }
     var updateState by remember { mutableStateOf("") }
+    var accountName by remember { mutableStateOf(EmclAccount.name(context)) }
+    var accountSaved by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { update = EmclRemote.latestUpdate() }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
         item { PageHeader("设置", "目录、Java、内存与主题") }
@@ -591,6 +595,33 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                     SettingRow("最大内存", "2048 MB")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("版本隔离", "开启")
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("离线账户", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    OutlinedTextField(
+                        value = accountName,
+                        onValueChange = { accountName = it },
+                        singleLine = true,
+                        label = { Text("游戏内用户名", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Button(onClick = {
+                            EmclAccount.setName(context, accountName)
+                            accountName = EmclAccount.name(context)
+                            accountSaved = "已保存：$accountName"
+                        }) { Text("保存离线账户", fontSize = 12.sp) }
+                        if (accountSaved.isNotEmpty()) {
+                            Text(accountSaved, fontSize = 11.sp, color = EmclBlue,
+                                modifier = Modifier.padding(start = 10.dp))
+                        }
+                    }
+                    Text("微软登录 / 第三方登录后续接入", fontSize = 10.sp, color = Color(0xFF60758C),
+                        modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
