@@ -111,6 +111,12 @@ android {
             keyAlias "upload"
             keyPassword System.getenv("GPLAY_KEYSTORE_PASSWORD")
         }
+        emclRelease {
+            storeFile file("emcl-release.jks")
+            storePassword "EMCL-Android-2026"
+            keyAlias "emcl"
+            keyPassword "EMCL-Android-2026"
+        }
     }
 
     defaultConfig {
@@ -145,6 +151,7 @@ android {
 
         release {
             // Don't set to true or java.awt will be a.a or something similar.
+            signingConfig signingConfigs.emclRelease
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             // defaultConfig already set

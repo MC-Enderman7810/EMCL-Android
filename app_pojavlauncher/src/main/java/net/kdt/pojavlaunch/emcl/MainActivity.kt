@@ -547,15 +547,38 @@ fun VersionPage(modifier: Modifier = Modifier) {
                         Text(v.releaseTime.take(10), fontSize = 10.sp, color = Color(0xFF60758C))
                     }
                     if (v.id in installed) {
-                        OutlinedButton(
-                            onClick = {
-                                setSelectedVersion(context, v.id)
-                                selected = v.id
-                            },
-                            enabled = selected != v.id,
-                            contentPadding = PaddingValues(horizontal = 12.dp)
-                        ) {
-                            Text(if (selected == v.id) "使用中" else "使用", fontSize = 10.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(
+                                onClick = {
+                                    setSelectedVersion(context, v.id)
+                                    selected = v.id
+                                },
+                                enabled = selected != v.id,
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Text(if (selected == v.id) "使用中" else "使用", fontSize = 10.sp)
+                            }
+                            IconButton(onClick = {
+                                val dir = File(context.getExternalFilesDir(null), ".minecraft/versions/${v.id}")
+                                dir.deleteRecursively()
+                                val remaining = installedVersionIds(context)
+                                installed = remaining
+                                if (selected == v.id) {
+                                    val next = remaining.firstOrNull()
+                                    if (next != null) {
+                                        setSelectedVersion(context, next)
+                                        selected = next
+                                    } else {
+                                        context.getSharedPreferences("emcl", 0).edit()
+                                            .remove("selectedVersion").apply()
+                                        selected = null
+                                    }
+                                }
+                                status = "已删除 ${v.id}"
+                            }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "删除版本",
+                                    tint = Color(0xFFB45353))
+                            }
                         }
                     } else {
                         Button(
