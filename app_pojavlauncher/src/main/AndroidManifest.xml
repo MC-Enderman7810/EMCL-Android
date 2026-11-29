@@ -32,7 +32,7 @@
         android:label="EMCL"
         android:process=":launcher"
         android:resizeableActivity="true"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/emcl_icon"
         android:theme="@style/AppTheme">
         <activity
             android:name=".MissingStorageActivity"
