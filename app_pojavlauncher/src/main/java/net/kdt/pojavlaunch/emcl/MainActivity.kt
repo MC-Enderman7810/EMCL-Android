@@ -575,6 +575,10 @@ fun VersionPage(modifier: Modifier = Modifier) {
 fun SettingsPage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val javaReady = remember { PojavBridge.javaRuntimePresent(context as AppCompatActivity) }
+    val scope = rememberCoroutineScope()
+    var update by remember { mutableStateOf<EmclUpdate?>(null) }
+    var updateState by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { update = EmclRemote.latestUpdate() }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
         item { PageHeader("设置", "目录、Java、内存与主题") }
         item {
@@ -591,15 +595,47 @@ fun SettingsPage(modifier: Modifier = Modifier) {
             }
         }
         item {
-            TextButton(
-                onClick = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.emcl.life/download.html"))
+            val u = update
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("应用更新", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        if (u == null) "正在检查官网更新…"
+                        else "官网最新版本：${u.version}",
+                        fontSize = 11.sp, color = Color(0xFF60758C),
+                        modifier = Modifier.padding(top = 4.dp)
                     )
-                },
-                modifier = Modifier.padding(horizontal = 18.dp)
-            ) {
-                Text("检查更新 / 打开官网下载页", fontSize = 12.sp)
+                    if (u != null) {
+                        if (updateState.isNotEmpty()) {
+                            Text(updateState, fontSize = 11.sp, color = EmclBlue,
+                                modifier = Modifier.padding(top = 6.dp))
+                        }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    updateState = "下载更新中…"
+                                    runCatching {
+                                        val file = EmclRemote.downloadUpdate(context, u)
+                                        updateState = "下载完成，正在打开安装器…"
+                                        EmclRemote.installUpdate(context, file)
+                                    }.onFailure {
+                                        updateState = "更新失败：${it.message}"
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(top = 10.dp)
+                        ) { Text("下载并安装更新", fontSize = 12.sp) }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.emcl.life/download.html"))
+                                )
+                            },
+                            contentPadding = PaddingValues(0.dp)
+                        ) { Text("打开官网下载页", fontSize = 12.sp) }
+                    }
+                }
             }
         }
     }
