@@ -316,9 +316,12 @@ fun ResourcePage(modifier: Modifier = Modifier) {
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var status by remember { mutableStateOf("") }
     var installedCount by remember { mutableStateOf(0) }
+    var installedMods by remember { mutableStateOf<List<File>>(emptyList()) }
 
     fun refreshInstalled() {
-        installedCount = installedModFiles(context).size
+        val files = installedModFiles(context)
+        installedCount = files.size
+        installedMods = files
     }
 
     fun doSearch() {
@@ -380,6 +383,24 @@ fun ResourcePage(modifier: Modifier = Modifier) {
             item {
                 Text(status, fontSize = 10.sp, color = Color(0xFF60758C),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            }
+        }
+        if (installedMods.isNotEmpty()) {
+            item { SectionTitle("已安装模组") }
+            items(installedMods) { file ->
+                Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp),
+                    shape = RoundedCornerShape(12.dp)) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(file.name, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = {
+                            runCatching { file.delete() }
+                            refreshInstalled()
+                            status = "已删除 ${file.name}"
+                        }) { Text("删除", fontSize = 11.sp) }
+                    }
+                }
             }
         }
         items(hits) { item ->
