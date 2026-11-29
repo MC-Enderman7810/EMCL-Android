@@ -81,6 +81,7 @@ suspend fun installVersion(
     if (libraries != null) {
         for (i in 0 until libraries.length()) {
             val lib = libraries.optJSONObject(i) ?: continue
+            if (lib.optString("name").startsWith("org.lwjgl")) continue
             val artifact = lib.optJSONObject("downloads")?.optJSONObject("artifact") ?: continue
             val path = artifact.optString("path")
             val url = artifact.optString("url")

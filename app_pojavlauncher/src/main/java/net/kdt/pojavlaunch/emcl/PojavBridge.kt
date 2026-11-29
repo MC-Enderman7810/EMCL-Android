@@ -77,6 +77,19 @@ object PojavBridge {
                 }
             }
         }
+        for (name in listOf("emcl-launcher.jar", "jna.jar")) {
+            runCatching {
+                Tools.copyAssetFile(
+                    activity,
+                    "components/lwjgl3/$name",
+                    java.io.File(root, "lwjgl3").absolutePath,
+                    true
+                )
+            }
+        }
+        runCatching { Tools.copyAssetFile(activity, "default.json", Tools.CTRLMAP_PATH, false) }
+        runCatching { Tools.copyAssetFile(activity, "options.txt", Tools.DIR_GAME_NEW, false) }
+        runCatching { Tools.copyAssetFile(activity, "resolv.conf", Tools.DIR_DATA, false) }
     }
 
     private fun prepareNatives() {

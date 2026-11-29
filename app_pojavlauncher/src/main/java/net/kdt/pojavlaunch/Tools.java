@@ -341,13 +341,16 @@ public final class Tools {
             javaArgList.add("-Djna.boot.library.path="+nativePath);
             javaArgList.add("-Dorg.lwjgl.librarypath="+nativePath);
             javaArgList.add("-Dorg.lwjgl.util.Debug=true");
+            javaArgList.add("-Dorg.lwjgl.util.DebugLoader=true");
+            javaArgList.add("-Xlog:exceptions=debug:file=" + Tools.DIR_DATA + "/emcl-exceptions.log");
         }
 
         javaArgList.addAll(Arrays.asList(getMinecraftJVMArgs(versionId, gamedir)));
         javaArgList.add("-cp");
         javaArgList.add(launchClassPath + ":" + getLWJGL3ClassPath());
 
-        javaArgList.add(versionInfo.mainClass);
+        javaArgList.add("-Demcl.realMain=" + versionInfo.mainClass);
+        javaArgList.add("emcl.EmclMain");
         javaArgList.addAll(Arrays.asList(launchArgs));
         // ctx.appendlnToLog("full args: "+javaArgList.toString());
         String args = LauncherPreferences.PREF_CUSTOM_JAVA_ARGS;
@@ -879,6 +882,8 @@ public final class Tools {
         List<String> libDir = new ArrayList<>();
         for (DependentLibrary libItem: info.libraries) {
             if(!checkRules(libItem.rules)) continue;
+            // EMCL: Pojav ships its own Android LWJGL3 build in lwjgl3/.
+            if(libItem.name != null && libItem.name.startsWith("org.lwjgl")) continue;
             libDir.add(Tools.DIR_HOME_LIBRARY + "/" + artifactToPath(libItem));
         }
         return libDir.toArray(new String[0]);
