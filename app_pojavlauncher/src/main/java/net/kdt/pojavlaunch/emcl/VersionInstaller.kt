@@ -1,0 +1,108 @@
+package net.kdt.pojavlaunch.emcl
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val UA = "EMCL-Android/1.0"
+
+private fun getText(url: String): String {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    conn.connectTimeout = 15000
+    conn.readTimeout = 30000
+    conn.setRequestProperty("User-Agent", UA)
+    try {
+        if (conn.responseCode !in 200..299) throw RuntimeException("HTTP ${conn.responseCode}")
+        return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+private fun downloadFile(url: String, target: File) {
+    if (target.exists() && target.length() > 0) return
+    target.parentFile?.mkdirs()
+    val tmp = File(target.parentFile, "${target.name}.part")
+    val conn = URL(url).openConnection() as HttpURLConnection
+    conn.connectTimeout = 15000
+    conn.readTimeout = 60000
+    conn.instanceFollowRedirects = true
+    conn.setRequestProperty("User-Agent", UA)
+    try {
+        if (conn.responseCode !in 200..299) throw RuntimeException("HTTP ${conn.responseCode}")
+        conn.inputStream.use { input ->
+            FileOutputStream(tmp).use { output -> input.copyTo(output) }
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/**
+ * 下载版本 JSON、客户端 jar、libraries 和 assets 索引。
+ * 资源对象体积较大，当前只保存 assets 索引；完整资源下载留给后续阶段。
+ */
+suspend fun installVersion(
+    context: Context,
+    versionId: String,
+    onProgress: (String) -> Unit
+): File = withContext(Dispatchers.IO) {
+    val root = File(context.getExternalFilesDir(null), "minecraft")
+    val versionDir = File(root, "versions/$versionId")
+    versionDir.mkdirs()
+
+    onProgress("获取 $versionId 的版本 JSON…")
+    val jsonText = getText("https://bmclapi2.bangbang93.com/version/$versionId/json")
+    val json = JSONObject(jsonText)
+    File(versionDir, "$versionId.json").writeText(jsonText, Charsets.UTF_8)
+
+    val downloads = json.optJSONObject("downloads")
+    val client = downloads?.optJSONObject("client")
+    val clientUrl = client?.optString("url").orEmpty()
+    if (clientUrl.isEmpty()) throw RuntimeException("版本 JSON 没有客户端下载地址")
+
+    onProgress("下载客户端 $versionId.jar…")
+    downloadFile(clientUrl, File(versionDir, "$versionId.jar"))
+
+    val libraries = json.optJSONArray("libraries")
+    val total = libraries?.length() ?: 0
+    if (libraries != null) {
+        for (i in 0 until libraries.length()) {
+            val lib = libraries.optJSONObject(i) ?: continue
+            val artifact = lib.optJSONObject("downloads")?.optJSONObject("artifact") ?: continue
+            val path = artifact.optString("path")
+            val url = artifact.optString("url")
+            if (path.isEmpty() || url.isEmpty()) continue
+            onProgress("下载依赖 ${i + 1}/$total…")
+            downloadFile(url, File(root, "libraries/$path"))
+        }
+    }
+
+    val assetIndex = json.optJSONObject("assetIndex")
+    val assetUrl = assetIndex?.optString("url").orEmpty()
+    val assetId = assetIndex?.optString("id").orEmpty()
+    if (assetUrl.isNotEmpty() && assetId.isNotEmpty()) {
+        onProgress("下载资源索引…")
+        downloadFile(assetUrl, File(root, "assets/indexes/$assetId.json"))
+    }
+
+    onProgress("写入版本清单…")
+    File(versionDir, "$versionId.json").writeText(jsonText, Charsets.UTF_8)
+    onProgress("安装完成：客户端和依赖已下载")
+    versionDir
+}
+
+fun installedVersionIds(context: Context): Set<String> {
+    val dir = File(context.getExternalFilesDir(null), "minecraft/versions")
+    return dir.listFiles { f -> f.isDirectory && File(f, "${f.name}.json").exists() }
+        ?.map { it.name }?.toSet() ?: emptySet()
+}

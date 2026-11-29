@@ -1,0 +1,578 @@
+package net.kdt.pojavlaunch.emcl
+
+import android.os.Bundle
+import android.content.Intent
+import net.kdt.pojavlaunch.R
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.launch
+import java.io.File
+
+class EmclActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { EmclApp() }
+    }
+}
+
+enum class Page(val label: String, val icon: ImageVector) {
+    HOME("首页", Icons.Filled.Home),
+    RESOURCE("资源", Icons.Filled.KeyboardArrowDown),
+    VERSION("版本", Icons.Filled.List),
+    SETTINGS("设置", Icons.Filled.Settings),
+    ABOUT("关于", Icons.Filled.Info)
+}
+
+private val EmclBlue = Color(0xFF2F7FD1)
+private val EmclDeep = Color(0xFF0B2B52)
+private val EmclLight = Color(0xFFF2F7FD)
+
+@Composable
+fun EmclApp() {
+    var page by remember { mutableStateOf(Page.HOME) }
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = EmclBlue,
+            onPrimary = Color.White,
+            background = EmclLight,
+            surface = Color.White,
+            onSurface = Color(0xFF14283B)
+        )
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(EmclLight)) {
+            val wide = maxWidth >= 900.dp
+            if (wide) {
+                Row(Modifier.fillMaxSize().systemBarsPadding()) {
+                    NavigationRail(
+                        containerColor = Color.White,
+                        modifier = Modifier.fillMaxHeight().width(190.dp)
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                .background(EmclBlue),
+                            contentAlignment = Alignment.Center
+                        ) { Text("E", color = Color.White, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.height(18.dp))
+                        Page.entries.forEach { p ->
+                            NavigationRailItem(
+                                selected = page == p,
+                                onClick = { page = p },
+                                icon = { Icon(p.icon, contentDescription = p.label) },
+                                label = { Text(p.label, fontSize = 12.sp) },
+                                alwaysShowLabel = true
+                            )
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        PageContent(page, Modifier.fillMaxSize())
+                    }
+                }
+            } else {
+                Scaffold(
+                    containerColor = EmclLight,
+                    bottomBar = {
+                        NavigationBar(containerColor = Color.White) {
+                            Page.entries.forEach { p ->
+                                NavigationBarItem(
+                                    selected = page == p,
+                                    onClick = { page = p },
+                                    icon = { Icon(p.icon, contentDescription = p.label) },
+                                    label = { Text(p.label, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                    }
+                ) { padding ->
+                    Box(Modifier.padding(padding).fillMaxSize()) {
+                        PageContent(page, Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PageContent(page: Page, modifier: Modifier = Modifier) {
+    when (page) {
+        Page.HOME -> HomePage(modifier)
+        Page.RESOURCE -> ResourcePage(modifier)
+        Page.VERSION -> VersionPage(modifier)
+        Page.SETTINGS -> SettingsPage(modifier)
+        Page.ABOUT -> AboutPage(modifier)
+    }
+}
+
+@Composable
+fun PageHeader(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp)) {
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = EmclDeep)
+        Text(subtitle, fontSize = 12.sp, color = Color(0xFF60758C))
+    }
+}
+
+@Composable
+fun HomePage(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var modCount by remember { mutableStateOf(0) }
+    var versionCount by remember { mutableStateOf(0) }
+    var activeVersion by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        modCount = installedModFiles(context).size
+        versionCount = installedVersionIds(context).size
+        activeVersion = installedVersionIds(context).firstOrNull()
+    }
+
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            Box(
+                Modifier.fillMaxWidth().height(330.dp).padding(horizontal = 18.dp, vertical = 12.dp)
+                    .clip(RoundedCornerShape(22.dp))
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.home_panorama),
+                    contentDescription = "Minecraft panorama",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color(0x88071522), Color(0xDD071522))
+                        )
+                    )
+                )
+                Column(
+                    Modifier.align(Alignment.BottomStart).padding(24.dp)
+                ) {
+                    Text("MINECRAFT / JAVA EDITION", color = Color(0xFFB9DDF7), fontSize = 11.sp)
+                    Text("世界，等你出发。", color = Color.White, fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(context, Class.forName("net.kdt.pojavlaunch.TestStorageActivity"))
+                                )
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "无法打开 Pojav 内核：" + e.message, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmclBlue),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) { Text("启动游戏", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                    Text(
+                        if (activeVersion == null) "当前未安装游戏版本"
+                        else "已安装 $activeVersion · Java 运行时缺失",
+                        color = Color(0xFFB9C9D9), fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard(modCount.toString(), "已安装模组", Modifier.weight(1f))
+                StatCard(versionCount.toString(), "已下载版本", Modifier.weight(1f))
+                StatCard("缺失", "Java 运行时", Modifier.weight(1f))
+            }
+        }
+        item {
+            SectionTitle("快捷入口")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickCard("版本管理", "下载游戏版本", Icons.Filled.List, Modifier.weight(1f))
+                QuickCard("资源管理", "模组 · 光影", Icons.Filled.KeyboardArrowDown, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickCard("账户管理", "未登录", Icons.Filled.Person, Modifier.weight(1f))
+                QuickCard("联机服务器", "推荐 · 状态", Icons.Filled.Star, Modifier.weight(1f))
+            }
+        }
+        item {
+            SectionTitle("启动器公告")
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("欢迎使用 EMCL Android", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("当前为原生 Android 基础版，界面和下载功能正在逐步接入。", fontSize = 11.sp,
+                        color = Color(0xFF60758C), modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(label, fontSize = 10.sp, color = Color(0xFF60758C))
+        }
+    }
+}
+
+@Composable
+fun QuickCard(title: String, desc: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = EmclBlue, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                Text(desc, fontSize = 10.sp, color = Color(0xFF60758C), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = EmclDeep,
+        modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
+}
+
+@Composable
+fun ResourcePage(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("sodium") }
+    var hits by remember { mutableStateOf<List<ModHit>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var status by remember { mutableStateOf("") }
+    var installedCount by remember { mutableStateOf(0) }
+
+    fun refreshInstalled() {
+        installedCount = installedModFiles(context).size
+    }
+
+    fun doSearch() {
+        if (loading) return
+        scope.launch {
+            loading = true
+            status = ""
+            runCatching { searchMods(query) }
+                .onSuccess { hits = it; status = "找到 ${it.size} 个结果" }
+                .onFailure { status = "加载失败：${it.message}" }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshInstalled()
+        loading = true
+        runCatching { searchMods("sodium") }
+            .onSuccess { hits = it; status = "已加载推荐模组" }
+            .onFailure { status = "加载失败：${it.message}" }
+        loading = false
+    }
+
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            PageHeader("资源", "Modrinth 实时搜索 · 已安装 $installedCount 个模组")
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("搜索模组，如 sodium", fontSize = 12.sp) }
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { doSearch() },
+                    enabled = !loading,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.height(54.dp)
+                ) { Text(if (loading) "搜索中" else "搜索", fontSize = 12.sp) }
+            }
+        }
+        if (loading && hits.isEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在从 Modrinth 获取…", fontSize = 11.sp, color = Color(0xFF60758C))
+                }
+            }
+        }
+        if (status.isNotEmpty()) {
+            item {
+                Text(status, fontSize = 10.sp, color = Color(0xFF60758C),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            }
+        }
+        items(hits) { item ->
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp),
+                shape = RoundedCornerShape(15.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(EmclBlue),
+                            contentAlignment = Alignment.Center) {
+                            Text(item.title.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("by ${item.author}", fontSize = 10.sp, color = Color(0xFF60758C))
+                        }
+                        if (item.categories.isNotEmpty()) {
+                            AssistChip(onClick = {}, label = { Text(item.categories.first(), fontSize = 10.sp) })
+                        }
+                    }
+                    Text(item.description, fontSize = 11.sp, color = Color(0xFF52687D),
+                        modifier = Modifier.padding(top = 10.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${formatCount(item.downloads)} 次下载", fontSize = 10.sp,
+                            color = Color(0xFF60758C), modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                if (item.id in installing) return@Button
+                                installing = installing + item.id
+                                scope.launch {
+                                    runCatching { installMod(context, item) }
+                                        .onSuccess {
+                                            status = "已安装 ${it.name}"
+                                            refreshInstalled()
+                                            Toast.makeText(context, "已安装 ${it.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .onFailure {
+                                            status = "安装失败：${it.message}"
+                                            Toast.makeText(context, "安装失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    installing = installing - item.id
+                                }
+                            },
+                            enabled = item.id !in installing,
+                            contentPadding = PaddingValues(horizontal = 18.dp)
+                        ) { Text(if (item.id in installing) "下载中" else "安装", fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun formatCount(n: Long): String {
+    return when {
+        n >= 1_000_000 -> String.format("%.1fM", n / 1_000_000.0)
+        n >= 1_000 -> String.format("%.1fK", n / 1_000.0)
+        else -> n.toString()
+    }
+}
+
+@Composable
+fun VersionPage(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var versions by remember { mutableStateOf<List<GameVersion>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var status by remember { mutableStateOf("") }
+    var installed by remember { mutableStateOf(installedVersionIds(context)) }
+    var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var installProgress by remember { mutableStateOf("") }
+
+    fun load() {
+        scope.launch {
+            loading = true
+            status = ""
+            installed = installedVersionIds(context)
+            runCatching { fetchGameVersions() }
+                .onSuccess {
+                    versions = (it.filter { v -> v.type == "release" } + it.filter { v -> v.type != "release" }).take(200)
+                    status = "已获取 ${it.size} 个版本"
+                }
+                .onFailure { status = "版本清单加载失败：${it.message}" }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            PageHeader("版本管理", "Mojang 版本清单 · BMCLAPI 镜像")
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(status, fontSize = 10.sp, color = Color(0xFF60758C), modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { load() }, enabled = !loading) {
+                    Text(if (loading) "加载中" else "刷新清单", fontSize = 11.sp)
+                }
+            }
+        }
+        if (installProgress.isNotEmpty()) {
+            item {
+                Text(installProgress, fontSize = 10.sp, color = EmclBlue,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            }
+        }
+        if (loading && versions.isEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(30.dp), horizontalArrangement = Arrangement.Center) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在获取版本清单…", fontSize = 11.sp)
+                }
+            }
+        }
+        items(versions) { v ->
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(12.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(v.id, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(Modifier.width(8.dp))
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(if (v.type == "release") "正式版" else if (v.type == "snapshot") "快照" else v.type, fontSize = 9.sp) }
+                            )
+                        }
+                        Text(v.releaseTime.take(10), fontSize = 10.sp, color = Color(0xFF60758C))
+                    }
+                    if (v.id in installed) {
+                        OutlinedButton(onClick = {}, enabled = false,
+                            contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Text("已安装", fontSize = 10.sp)
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                if (v.id.isEmpty() || v.id in installing) return@Button
+                                installing = installing + v.id
+                                scope.launch {
+                                    runCatching {
+                                        installVersion(context, v.id) { msg ->
+                                            installProgress = msg
+                                        }
+                                    }
+                                        .onSuccess {
+                                            installed = installedVersionIds(context)
+                                            status = "已安装 ${v.id}"
+                                            installProgress = ""
+                                        }
+                                        .onFailure {
+                                            status = "安装失败：${it.message}"
+                                            installProgress = ""
+                                        }
+                                    installing = installing - v.id
+                                }
+                            },
+                            enabled = v.id !in installing,
+                            contentPadding = PaddingValues(horizontal = 12.dp)
+                        ) {
+                            Text(if (v.id in installing) "安装中" else "安装", fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsPage(modifier: Modifier = Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        item { PageHeader("设置", "目录、Java、内存与主题") }
+        item {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    SettingRow("Java 运行时", "未安装")
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    SettingRow("游戏目录", "/storage/emulated/0/EMCL")
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    SettingRow("最大内存", "2048 MB")
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    SettingRow("版本隔离", "开启")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingRow(title: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 12.sp, color = Color(0xFF60758C))
+    }
+}
+
+@Composable
+fun AboutPage(modifier: Modifier = Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        item { PageHeader("关于与鸣谢", "EMCL Android 1.0.0") }
+        item {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("EMCL", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = EmclDeep)
+                    Text("Enderman MineCraft Launcher", fontSize = 12.sp, color = EmclBlue)
+                    Text("面向 Android 的原生 Minecraft Java 版启动器，界面参考 PCL2 的信息层级与操作路径。",
+                        fontSize = 11.sp, color = Color(0xFF60758C), modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("鸣谢", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Credit("DeepSeek Harness", "第一开发者")
+                    Credit("MC_Enderman7810", "第二开发者")
+                    Credit("szy", "第二开发者")
+                    Credit("PCL2", "设计参考")
+                    Credit("Mojang Studios", "游戏与认证")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Credit(name: String, role: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(EmclBlue),
+            contentAlignment = Alignment.Center) {
+            Text(name.take(1), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(name, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(role, fontSize = 10.sp, color = Color(0xFF60758C))
+    }
+}
