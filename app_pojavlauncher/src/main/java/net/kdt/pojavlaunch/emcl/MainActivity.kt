@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Bundle
 import net.kdt.pojavlaunch.R
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -154,7 +156,7 @@ fun HomePage(modifier: Modifier = Modifier) {
         versionCount = installedVersionIds(context).size
         activeVersion = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
         javaReady = PojavBridge.javaRuntimePresent(context as AppCompatActivity)
-        accountName = EmclAccount.name(context)
+        accountName = EmclAccount.displayName(context)
         announcements = EmclRemote.announcements()
         latestUpdate = EmclRemote.latestUpdate()
     }
@@ -622,8 +624,18 @@ fun SettingsPage(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<EmclUpdate?>(null) }
     var updateState by remember { mutableStateOf("") }
-    var accountName by remember { mutableStateOf(EmclAccount.name(context)) }
+    var accountName by remember { mutableStateOf(EmclAccount.displayName(context)) }
     var accountSaved by remember { mutableStateOf("") }
+    var tpServer by remember { mutableStateOf(EmclThirdParty.server(context) ?: "https://littleskin.cn/api/yggdrasil") }
+    var tpUser by remember { mutableStateOf("") }
+    var tpPassword by remember { mutableStateOf("") }
+    var tpStatus by remember { mutableStateOf("") }
+    val microsoftLogin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            accountName = EmclAccount.displayName(context)
+            accountSaved = "微软账户已登录：$accountName"
+        }
+    }
     LaunchedEffect(Unit) { update = EmclRemote.latestUpdate() }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
         item { PageHeader("设置", "目录、Java、内存与主题") }
@@ -643,26 +655,95 @@ fun SettingsPage(modifier: Modifier = Modifier) {
         item {
             Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("离线账户", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    val msName = EmclAccount.microsoftName(context)
+                    Text("账户", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        if (msName != null) "当前：微软账户 $msName" else "当前：离线账户 $accountName",
+                        fontSize = 11.sp, color = Color(0xFF60758C),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                     OutlinedTextField(
                         value = accountName,
                         onValueChange = { accountName = it },
                         singleLine = true,
-                        label = { Text("游戏内用户名", fontSize = 11.sp) },
+                        label = { Text("离线用户名", fontSize = 11.sp) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                         Button(onClick = {
                             EmclAccount.setName(context, accountName)
+                            EmclAccount.setMicrosoftName(context, null)
+                            EmclThirdParty.setAccount(context, null, null)
                             accountName = EmclAccount.name(context)
-                            accountSaved = "已保存：$accountName"
+                            accountSaved = "已保存离线账户：$accountName"
                         }) { Text("保存离线账户", fontSize = 12.sp) }
-                        if (accountSaved.isNotEmpty()) {
-                            Text(accountSaved, fontSize = 11.sp, color = EmclBlue,
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = {
+                            microsoftLogin.launch(Intent(context, EmclMicrosoftLoginActivity::class.java))
+                        }) { Text("微软登录", fontSize = 12.sp) }
+                        if (msName != null) {
+                            TextButton(onClick = {
+                                EmclAccount.setMicrosoftName(context, null)
+                                accountName = EmclAccount.name(context)
+                                accountSaved = "已退出微软账户"
+                            }) { Text("退出微软账户", fontSize = 11.sp) }
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    Text("第三方登录（LittleSkin / 自定义 Yggdrasil）",
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = tpServer,
+                        onValueChange = { tpServer = it },
+                        singleLine = true,
+                        label = { Text("认证服务器地址", fontSize = 10.sp) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    )
+                    OutlinedTextField(
+                        value = tpUser,
+                        onValueChange = { tpUser = it },
+                        singleLine = true,
+                        label = { Text("邮箱 / 用户名", fontSize = 10.sp) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    )
+                    OutlinedTextField(
+                        value = tpPassword,
+                        onValueChange = { tpPassword = it },
+                        singleLine = true,
+                        label = { Text("密码", fontSize = 10.sp) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Button(onClick = {
+                            scope.launch {
+                                tpStatus = "第三方登录中…"
+                                runCatching { EmclThirdParty.login(context, tpServer, tpUser, tpPassword) }
+                                    .onSuccess {
+                                        accountName = EmclAccount.displayName(context)
+                                        accountSaved = "第三方账户已登录：$accountName"
+                                        tpStatus = "登录成功"
+                                    }
+                                    .onFailure { tpStatus = "登录失败：${it.message}" }
+                            }
+                        }) { Text("第三方登录", fontSize = 12.sp) }
+                        if (tpStatus.isNotEmpty()) {
+                            Text(tpStatus, fontSize = 11.sp, color = EmclBlue,
                                 modifier = Modifier.padding(start = 10.dp))
                         }
                     }
-                    Text("微软登录 / 第三方登录后续接入", fontSize = 10.sp, color = Color(0xFF60758C),
+                    if (EmclThirdParty.server(context) != null) {
+                        Text("当前第三方服务器：${EmclThirdParty.server(context)}",
+                            fontSize = 10.sp, color = Color(0xFF60758C),
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (accountSaved.isNotEmpty()) {
+                        Text(accountSaved, fontSize = 11.sp, color = EmclBlue,
+                            modifier = Modifier.padding(top = 6.dp))
+                    }
+                    Text("离线账户与微软账户互斥，保存离线账户会退出在线账户",
+                        fontSize = 10.sp, color = Color(0xFF60758C),
                         modifier = Modifier.padding(top = 6.dp))
                 }
             }

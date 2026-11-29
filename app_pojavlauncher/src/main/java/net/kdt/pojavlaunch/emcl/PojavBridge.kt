@@ -18,13 +18,23 @@ object PojavBridge {
         LauncherPreferences.loadPreferences(activity)
         Tools.initStorageConstants(activity)
 
-        val account = MinecraftAccount().apply {
+        val savedMicrosoft = EmclAccount.microsoftName(activity)?.let { MinecraftAccount.load(it) }
+        val savedThirdParty = EmclThirdParty.accountName(activity)?.let { MinecraftAccount.load(it) }
+        val account = when {
+            savedThirdParty != null && savedThirdParty.accessToken != "0" -> {
+                savedThirdParty.apply { selectedVersion = versionId }
+            }
+            savedMicrosoft != null && savedMicrosoft.isMicrosoft -> {
+                savedMicrosoft.apply { selectedVersion = versionId }
+            }
+            else -> MinecraftAccount().apply {
             username = EmclAccount.name(activity)
             accessToken = "0"
             clientToken = "0"
             profileId = "00000000-0000-0000-0000-000000000000"
             selectedVersion = versionId
             isMicrosoft = false
+            }
         }
         account.save()
         PojavProfile.setCurrentProfile(activity, account.username)
@@ -77,6 +87,7 @@ object PojavBridge {
                 }
             }
         }
+        runCatching { Tools.copyAssetFile(activity, "authlib-injector.jar", root, true) }
         for (name in listOf("emcl-launcher.jar", "jna.jar")) {
             runCatching {
                 Tools.copyAssetFile(

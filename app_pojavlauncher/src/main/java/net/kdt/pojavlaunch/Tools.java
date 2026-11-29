@@ -346,6 +346,17 @@ public final class Tools {
         }
 
         javaArgList.addAll(Arrays.asList(getMinecraftJVMArgs(versionId, gamedir)));
+
+        // EMCL third-party Yggdrasil / authlib-injector
+        String authlibServer = activity.getSharedPreferences("emcl_account", 0)
+                .getString("third_party_server", null);
+        if (authlibServer != null && !authlibServer.isEmpty()) {
+            File authlibJar = new File(Tools.DIR_GAME_HOME, "authlib-injector.jar");
+            if (authlibJar.exists()) {
+                javaArgList.add("-javaagent:" + authlibJar.getAbsolutePath() + "=" + authlibServer);
+            }
+        }
+
         javaArgList.add("-cp");
         javaArgList.add(launchClassPath + ":" + getLWJGL3ClassPath());
 

@@ -106,6 +106,13 @@
             android:process=":game"
             android:screenOrientation="sensorLandscape" />
 
+        <activity
+            android:name=".emcl.EmclMicrosoftLoginActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="微软登录" />
+
         <provider
             android:name=".scoped.FolderProvider"
             android:authorities="@string/storageProviderAuthorities"
