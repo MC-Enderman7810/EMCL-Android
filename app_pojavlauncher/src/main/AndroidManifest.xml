@@ -41,13 +41,6 @@
         <meta-data
             android:name="android.max_aspect"
             android:value="ratio_float" />
-
-        <activity
-            android:name=".TestStorageActivity"
-            android:exported="true"
-            android:label="@string/app_short_name"
-            android:launchMode="singleTop">
-        </activity>
         <activity
             android:name=".emcl.EmclActivity"
             android:exported="true"
@@ -58,10 +51,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".LauncherActivity"
-            android:label="@string/app_short_name"
-            android:windowSoftInputMode="adjustResize"/>
         <activity
             android:name=".ImportControlActivity"
             android:configChanges="keyboard|keyboardHidden"

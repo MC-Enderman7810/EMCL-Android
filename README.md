@@ -9,13 +9,13 @@ EMCL Android 是 EMCL 的 Android 启动器工程：保留 EMCL 的 Jetpack Comp
 - Mojang / BMCLAPI 版本清单
 - 客户端 jar、libraries、assets 索引安装
 - PojavLauncher 内核已集成到同一 APK
-- 点击“启动游戏”进入 Pojav 内核首页
+- 点击“启动游戏”直接启动 Pojav 游戏 Activity（不显示 Pojav 启动器页面）
 
 尚未完成：
 
-- EMCL 版本目录与 Pojav profile 的自动映射
-- EMCL 账户与 Pojav 账户的自动映射
-- 从 EMCL 首页直接调用 Pojav 启动引擎
+- 资源对象补全（当前安装器只下载 assets 索引，完整游戏启动仍需要补全对象）
+- Pojav 渲染器/控制布局的完整验证
+- 微软账户登录
 
 ## 构建
 

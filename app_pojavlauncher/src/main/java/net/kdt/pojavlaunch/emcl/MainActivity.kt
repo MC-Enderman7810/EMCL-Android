@@ -1,10 +1,9 @@
 package net.kdt.pojavlaunch.emcl
 
 import android.os.Bundle
-import android.content.Intent
 import net.kdt.pojavlaunch.R
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import java.io.File
 
-class EmclActivity : ComponentActivity() {
+class EmclActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { EmclApp() }
@@ -147,7 +146,7 @@ fun HomePage(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         modCount = installedModFiles(context).size
         versionCount = installedVersionIds(context).size
-        activeVersion = installedVersionIds(context).firstOrNull()
+        activeVersion = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
     }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
@@ -178,12 +177,21 @@ fun HomePage(modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
-                            try {
-                                context.startActivity(
-                                    Intent(context, Class.forName("net.kdt.pojavlaunch.TestStorageActivity"))
-                                )
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "无法打开 Pojav 内核：" + e.message, Toast.LENGTH_LONG).show()
+                            val version = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
+                            if (version == null) {
+                                Toast.makeText(context, "请先在版本管理中安装游戏版本", Toast.LENGTH_SHORT).show()
+                            } else if (!PojavBridge.javaRuntimePresent()) {
+                                Toast.makeText(context, "请先安装 Java 运行时", Toast.LENGTH_LONG).show()
+                            } else {
+                                Thread {
+                                    try {
+                                        PojavBridge.launch(context as AppCompatActivity, version)
+                                    } catch (e: Throwable) {
+                                        (context as? android.app.Activity)?.runOnUiThread {
+                                            Toast.makeText(context, "启动失败：" + e.message, Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }.start()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = EmclBlue),
@@ -406,6 +414,7 @@ fun VersionPage(modifier: Modifier = Modifier) {
     var installed by remember { mutableStateOf(installedVersionIds(context)) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var installProgress by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf(selectedVersion(context)) }
 
     fun load() {
         scope.launch {
@@ -467,9 +476,15 @@ fun VersionPage(modifier: Modifier = Modifier) {
                         Text(v.releaseTime.take(10), fontSize = 10.sp, color = Color(0xFF60758C))
                     }
                     if (v.id in installed) {
-                        OutlinedButton(onClick = {}, enabled = false,
-                            contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Text("已安装", fontSize = 10.sp)
+                        OutlinedButton(
+                            onClick = {
+                                setSelectedVersion(context, v.id)
+                                selected = v.id
+                            },
+                            enabled = selected != v.id,
+                            contentPadding = PaddingValues(horizontal = 12.dp)
+                        ) {
+                            Text(if (selected == v.id) "使用中" else "使用", fontSize = 10.sp)
                         }
                     } else {
                         Button(
@@ -484,7 +499,9 @@ fun VersionPage(modifier: Modifier = Modifier) {
                                     }
                                         .onSuccess {
                                             installed = installedVersionIds(context)
-                                            status = "已安装 ${v.id}"
+                                            setSelectedVersion(context, v.id)
+                                            selected = v.id
+                                            status = "已安装并选中 ${v.id}"
                                             installProgress = ""
                                         }
                                         .onFailure {
@@ -575,4 +592,11 @@ fun Credit(name: String, role: String) {
         Text(name, fontSize = 13.sp, modifier = Modifier.weight(1f))
         Text(role, fontSize = 10.sp, color = Color(0xFF60758C))
     }
+}
+
+fun selectedVersion(context: android.content.Context): String? =
+    context.getSharedPreferences("emcl", 0).getString("selectedVersion", null)
+
+fun setSelectedVersion(context: android.content.Context, version: String) {
+    context.getSharedPreferences("emcl", 0).edit().putString("selectedVersion", version).apply()
 }

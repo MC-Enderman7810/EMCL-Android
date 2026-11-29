@@ -103,7 +103,7 @@ suspend fun installMod(context: Context, hit: ModHit): File = withContext(Dispat
     if (fileUrl.isEmpty()) throw RuntimeException("没有找到下载文件")
     if (fileName.isEmpty()) fileName = "${hit.slug}.jar"
 
-    val dir = File(context.getExternalFilesDir(null), "mods")
+    val dir = File(context.getExternalFilesDir(null), ".minecraft/mods")
     if (!dir.exists()) dir.mkdirs()
     val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
     val target = File(dir, safeName)
@@ -125,7 +125,7 @@ suspend fun installMod(context: Context, hit: ModHit): File = withContext(Dispat
 }
 
 fun installedModFiles(context: Context): List<File> {
-    val dir = File(context.getExternalFilesDir(null), "mods")
+    val dir = File(context.getExternalFilesDir(null), ".minecraft/mods")
     return dir.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.sortedBy { it.name } ?: emptyList()
 }
 
@@ -148,7 +148,7 @@ suspend fun fetchGameVersions(): List<GameVersion> {
 
 suspend fun downloadVersionJson(context: Context, id: String): File = withContext(Dispatchers.IO) {
     val raw = request("https://bmclapi2.bangbang93.com/version/$id/json")
-    val dir = File(context.getExternalFilesDir(null), "versions/$id")
+    val dir = File(context.getExternalFilesDir(null), ".minecraft/versions/$id")
     dir.mkdirs()
     val target = File(dir, "$id.json")
     target.writeText(raw, Charsets.UTF_8)

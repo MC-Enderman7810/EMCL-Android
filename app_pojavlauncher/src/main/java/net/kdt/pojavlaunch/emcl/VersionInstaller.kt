@@ -56,7 +56,7 @@ suspend fun installVersion(
     versionId: String,
     onProgress: (String) -> Unit
 ): File = withContext(Dispatchers.IO) {
-    val root = File(context.getExternalFilesDir(null), "minecraft")
+    val root = File(context.getExternalFilesDir(null), ".minecraft")
     val versionDir = File(root, "versions/$versionId")
     versionDir.mkdirs()
 
@@ -92,7 +92,22 @@ suspend fun installVersion(
     val assetId = assetIndex?.optString("id").orEmpty()
     if (assetUrl.isNotEmpty() && assetId.isNotEmpty()) {
         onProgress("下载资源索引…")
-        downloadFile(assetUrl, File(root, "assets/indexes/$assetId.json"))
+        val indexFile = File(root, "assets/indexes/$assetId.json")
+        downloadFile(assetUrl, indexFile)
+        runCatching {
+            val objects = JSONObject(indexFile.readText(Charsets.UTF_8)).optJSONObject("objects")
+            if (objects != null) {
+                val keys = objects.keys().asSequence().toList()
+                keys.forEachIndexed { index, key ->
+                    val entry = objects.optJSONObject(key) ?: return@forEachIndexed
+                    val hash = entry.optString("hash")
+                    if (hash.length < 2) return@forEachIndexed
+                    if (index % 50 == 0) onProgress("下载资源对象 ${index + 1}/${keys.size}…")
+                    val target = File(root, "assets/objects/${hash.take(2)}/$hash")
+                    downloadFile("https://resources.download.minecraft.net/${hash.take(2)}/$hash", target)
+                }
+            }
+        }
     }
 
     onProgress("写入版本清单…")
@@ -102,7 +117,7 @@ suspend fun installVersion(
 }
 
 fun installedVersionIds(context: Context): Set<String> {
-    val dir = File(context.getExternalFilesDir(null), "minecraft/versions")
+    val dir = File(context.getExternalFilesDir(null), ".minecraft/versions")
     return dir.listFiles { f -> f.isDirectory && File(f, "${f.name}.json").exists() }
         ?.map { it.name }?.toSet() ?: emptySet()
 }
