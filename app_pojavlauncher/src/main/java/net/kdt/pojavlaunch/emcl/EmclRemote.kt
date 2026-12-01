@@ -26,10 +26,11 @@ data class EmclUpdate(
 
 object EmclRemote {
     private const val BASE = "https://www.emcl.life"
+    private const val API = "https://api.emcl.life"
 
     suspend fun announcements(): List<EmclAnnouncement> = withContext(Dispatchers.IO) {
         runCatching {
-            val json = JSONObject(getText("$BASE/announcements.json"))
+            val json = JSONObject(getText("$API/api/announcements"))
             val items = json.optJSONArray("announcements") ?: return@runCatching emptyList()
             (0 until items.length()).mapNotNull { i ->
                 val o = items.optJSONObject(i) ?: return@mapNotNull null
@@ -44,7 +45,7 @@ object EmclRemote {
 
     suspend fun latestUpdate(): EmclUpdate? = withContext(Dispatchers.IO) {
         runCatching {
-            val json = JSONObject(getText("$BASE/android-update.json"))
+            val json = JSONObject(getText("$API/api/android/update"))
             val notes = json.optJSONArray("notes")
             EmclUpdate(
                 version = json.optString("version"),
