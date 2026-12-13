@@ -123,8 +123,8 @@ android {
         applicationId "com.emcl.launcher"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode getDateSeconds()
-        versionName getVersionName()
+        versionCode 2026121301
+        versionName "1.2.0"
         multiDexEnabled true //important
         resValue 'string', 'curseforge_api_key', getCFApiKey()
     }
@@ -163,6 +163,15 @@ android {
         gplay {
             initWith release
             signingConfig signingConfigs.googlePlayBuild
+        }
+    }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+            universalApk false
         }
     }
 

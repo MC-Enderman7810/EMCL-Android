@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -143,6 +144,16 @@ fun PageHeader(title: String, subtitle: String) {
 @Composable
 fun HomePage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val holiday = remember { HolidayDetector.current() }
+    val preset = remember { HolidayPreferences.get(context) }
+    val holidayImageId = when (preset) {
+        "auto" -> holiday?.id
+        "default" -> null
+        else -> preset
+    }
+    val imageRes = HolidayDetector.imageFor(holidayImageId) ?: R.drawable.home_panorama
+    val memorial = holiday?.memorial == true && preset != "default"
+    var showHolidayDialog by remember { mutableStateOf(false) }
     var modCount by remember { mutableStateOf(0) }
     var versionCount by remember { mutableStateOf(0) }
     var activeVersion by remember { mutableStateOf<String?>(null) }
@@ -162,15 +173,21 @@ fun HomePage(modifier: Modifier = Modifier) {
     }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        if (holiday != null) {
+            item { HolidayBanner(holiday) { showHolidayDialog = true } }
+        }
         item {
             Box(
                 Modifier.fillMaxWidth().height(330.dp).padding(horizontal = 18.dp, vertical = 12.dp)
                     .clip(RoundedCornerShape(22.dp))
             ) {
                 Image(
-                    painter = painterResource(R.drawable.home_panorama),
-                    contentDescription = "Minecraft panorama",
+                    painter = painterResource(imageRes),
+                    contentDescription = if (holiday != null) "${holiday.name}背景" else "Minecraft panorama",
                     contentScale = ContentScale.Crop,
+                    colorFilter = if (memorial) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                        androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+                    ) else null,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -183,9 +200,14 @@ fun HomePage(modifier: Modifier = Modifier) {
                 Column(
                     Modifier.align(Alignment.BottomStart).padding(24.dp)
                 ) {
-                    Text("MINECRAFT / JAVA EDITION", color = Color(0xFFB9DDF7), fontSize = 11.sp)
-                    Text("世界，等你出发。", color = Color.White, fontSize = 30.sp,
+                    Text(holiday?.let { "${it.dateLabel} · ${it.name}" } ?: "MINECRAFT / JAVA EDITION",
+                        color = Color(0xFFB9DDF7), fontSize = 11.sp)
+                    Text(holiday?.greeting ?: "世界，等你出发。", color = Color.White, fontSize = 30.sp,
                         fontWeight = FontWeight.Bold)
+                    if (holiday != null) {
+                        Text(holiday.note, color = Color(0xFFD8E5EF), fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
@@ -273,6 +295,56 @@ fun HomePage(modifier: Modifier = Modifier) {
             }
         }
     }
+    if (showHolidayDialog && holiday != null) {
+        HolidayDialog(holiday) { showHolidayDialog = false }
+    }
+}
+
+@Composable
+fun HolidayBanner(holiday: HolidayDetector.Holiday, onClick: () -> Unit) {
+    val container = if (holiday.memorial) Color(0xFF2C2C2C) else EmclDeep
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = container)
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (holiday.memorial) Color(0xFF555555) else Color(0x33FFFFFF)),
+                contentAlignment = Alignment.Center
+            ) { Text(holiday.icon, color = Color.White, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(holiday.greeting, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("${holiday.dateLabel} · ${holiday.name}", color = Color(0xFFB9C9D9), fontSize = 10.sp)
+            }
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "查看节日", tint = Color.White)
+        }
+    }
+}
+
+@Composable
+fun HolidayDialog(holiday: HolidayDetector.Holiday, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(holiday.name, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("${holiday.dateLabel} · ${holiday.greeting}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                Text(holiday.note, fontSize = 12.sp, color = Color(0xFF60758C))
+                if (holiday.memorial) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("1937 年 12 月 13 日，南京沦陷，三十万同胞惨遭杀戮。昭昭前事，惕惕后人。铭记历史，缅怀遇难同胞，珍爱和平。",
+                        fontSize = 12.sp, color = Color(0xFF444444))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("知道了") }
+        }
+    )
 }
 
 @Composable
@@ -620,6 +692,7 @@ fun VersionPage(modifier: Modifier = Modifier) {
 @Composable
 fun SettingsPage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    var holidayPreset by remember { mutableStateOf(HolidayPreferences.get(context)) }
     val javaReady = remember { PojavBridge.javaRuntimePresent(context as AppCompatActivity) }
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<EmclUpdate?>(null) }
@@ -649,6 +722,38 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                     SettingRow("最大内存", "2048 MB")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("版本隔离", "开启")
+                }
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                Text("节日主页图片", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = EmclDeep,
+                    modifier = Modifier.padding(top = 8.dp))
+                Text("按本机日期自动切换节日图片，也可以固定选择一张。", fontSize = 11.sp,
+                    color = Color(0xFF60758C), modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(HolidayDetector.presets) { p ->
+                        Column(
+                            Modifier.width(120.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (holidayPreset == p.id) Color(0xFFE3F0FF) else Color.White)
+                                .clickable {
+                                    holidayPreset = p.id
+                                    HolidayPreferences.set(context, p.id)
+                                }
+                                .padding(5.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(p.imageRes),
+                                contentDescription = p.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                            Text(p.label, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                color = if (holidayPreset == p.id) EmclBlue else Color(0xFF40566D),
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
                 }
             }
         }
