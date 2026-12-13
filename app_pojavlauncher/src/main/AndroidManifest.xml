@@ -43,6 +43,11 @@
             android:name="android.max_aspect"
             android:value="ratio_float" />
         <activity
+            android:name=".LauncherActivity"
+            android:exported="false"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".emcl.EmclActivity"
             android:exported="true"
             android:label="EMCL"

@@ -166,11 +166,19 @@ object HolidayDetector {
 object HolidayPreferences {
     private const val FILE = "emcl_holiday"
     private const val KEY = "home_image_preset"
+    private const val KEY_CUSTOM = "custom_home_image"
 
     fun get(context: Context): String =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, "auto") ?: "auto"
 
     fun set(context: Context, preset: String) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, preset).apply()
+    }
+
+    fun customPath(context: Context): String? =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_CUSTOM, null)
+
+    fun setCustomPath(context: Context, path: String?) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_CUSTOM, path).apply()
     }
 }

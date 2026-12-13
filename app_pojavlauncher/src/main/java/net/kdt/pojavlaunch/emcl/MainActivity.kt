@@ -1,6 +1,7 @@
 package net.kdt.pojavlaunch.emcl
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import net.kdt.pojavlaunch.R
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -146,6 +148,10 @@ fun HomePage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val holiday = remember { HolidayDetector.current() }
     val preset = remember { HolidayPreferences.get(context) }
+    val customPath = remember { HolidayPreferences.customPath(context) }
+    val customBitmap = remember(customPath) {
+        customPath?.let { p -> File(p).takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() } }
+    }
     val holidayImageId = when (preset) {
         "auto" -> holiday?.id
         "default" -> null
@@ -181,15 +187,27 @@ fun HomePage(modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().height(330.dp).padding(horizontal = 18.dp, vertical = 12.dp)
                     .clip(RoundedCornerShape(22.dp))
             ) {
-                Image(
-                    painter = painterResource(imageRes),
-                    contentDescription = if (holiday != null) "${holiday.name}背景" else "Minecraft panorama",
-                    contentScale = ContentScale.Crop,
-                    colorFilter = if (memorial) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-                        androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
-                    ) else null,
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (customBitmap != null) {
+                    Image(
+                        bitmap = customBitmap,
+                        contentDescription = "自定义首页背景",
+                        contentScale = ContentScale.Crop,
+                        colorFilter = if (memorial) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+                        ) else null,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(imageRes),
+                        contentDescription = if (holiday != null) "${holiday.name}背景" else "Minecraft panorama",
+                        contentScale = ContentScale.Crop,
+                        colorFilter = if (memorial) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+                        ) else null,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -396,6 +414,27 @@ fun ResourcePage(modifier: Modifier = Modifier) {
         installedMods = files
     }
 
+    val modImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val name = (context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+                    }) ?: "imported-mod.jar"
+                    val safeName = File(name).name.ifBlank { "imported-mod.jar" }
+                    val dir = File(context.getExternalFilesDir(null), ".minecraft/mods").apply { mkdirs() }
+                    val target = File(dir, if (safeName.endsWith(".jar")) safeName else "$safeName.jar")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("无法读取文件")
+                    refreshInstalled()
+                    status = "已导入 ${target.name}"
+                }.onFailure { status = "导入失败：${it.message}" }
+            }
+        }
+    }
+
     fun doSearch() {
         if (loading) return
         scope.launch {
@@ -440,6 +479,12 @@ fun ResourcePage(modifier: Modifier = Modifier) {
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier.height(54.dp)
                 ) { Text(if (loading) "搜索中" else "搜索", fontSize = 12.sp) }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { modImporter.launch(arrayOf("application/java-archive", "application/zip", "*/*")) },
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(54.dp)
+                ) { Text("导入", fontSize = 12.sp) }
             }
         }
         if (loading && hits.isEmpty()) {
@@ -464,8 +509,15 @@ fun ResourcePage(modifier: Modifier = Modifier) {
                     shape = RoundedCornerShape(12.dp)) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(file.name, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                        val disabled = file.name.endsWith(".disabled")
+                        Text(file.name.removeSuffix(".disabled"), fontSize = 12.sp, modifier = Modifier.weight(1f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = {
+                            val targetName = if (disabled) file.name.removeSuffix(".disabled") else "${file.name}.disabled"
+                            runCatching { file.renameTo(File(file.parentFile, targetName)) }
+                            refreshInstalled()
+                            status = if (disabled) "已启用 ${file.name.removeSuffix(".disabled")}" else "已禁用 ${file.name}"
+                        }) { Text(if (disabled) "启用" else "禁用", fontSize = 11.sp) }
                         TextButton(onClick = {
                             runCatching { file.delete() }
                             refreshInstalled()
@@ -564,7 +616,25 @@ fun VersionPage(modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) { load() }
 
+    LaunchedEffect(selected) {
+        val id = selected ?: return@LaunchedEffect
+        if (id.contains("fabric", ignoreCase = true) && !id.contains("quilt", ignoreCase = true)) {
+            val mc = id.split("-").lastOrNull { it.matches(Regex("\\d+\\.\\d+(\\.\\d+)?")) }
+            if (mc != null) {
+                runCatching { installFabricApi(context, mc) }
+                    .onSuccess { status = "Fabric API 已就绪：${it.name}" }
+                    .onFailure { status = "Fabric API 下载失败：${it.message}" }
+            }
+        }
+    }
+
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(context, net.kdt.pojavlaunch.LauncherActivity::class.java)) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)
+            ) { Text("加载器安装（Fabric / Forge / OptiFine）", fontSize = 12.sp) }
+        }
         item {
             PageHeader("版本管理", "Mojang 版本清单 · BMCLAPI 镜像")
         }
@@ -693,6 +763,19 @@ fun VersionPage(modifier: Modifier = Modifier) {
 fun SettingsPage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var holidayPreset by remember { mutableStateOf(HolidayPreferences.get(context)) }
+    var customPath by remember { mutableStateOf(HolidayPreferences.customPath(context)) }
+    val customImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val target = File(context.filesDir, "custom_home_bg.img")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("无法读取图片")
+                HolidayPreferences.setCustomPath(context, target.absolutePath)
+                customPath = target.absolutePath
+            }
+        }
+    }
     val javaReady = remember { PojavBridge.javaRuntimePresent(context as AppCompatActivity) }
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<EmclUpdate?>(null) }
@@ -752,6 +835,25 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                             Text(p.label, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 color = if (holidayPreset == p.id) EmclBlue else Color(0xFF40566D),
                                 modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("自定义首页背景", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = EmclDeep)
+                    Text(if (customPath != null) "已选择本地图片；首页优先显示它。" else "可选择任意本地图片作为首页背景。",
+                        fontSize = 11.sp, color = Color(0xFF60758C), modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { customImagePicker.launch(arrayOf("image/*")) }) { Text("选择图片", fontSize = 12.sp) }
+                        if (customPath != null) {
+                            TextButton(onClick = {
+                                File(customPath ?: "").delete()
+                                HolidayPreferences.setCustomPath(context, null)
+                                customPath = null
+                            }) { Text("删除自定义图片", fontSize = 12.sp) }
                         }
                     }
                 }

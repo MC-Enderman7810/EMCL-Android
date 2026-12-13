@@ -124,9 +124,56 @@ suspend fun installMod(context: Context, hit: ModHit): File = withContext(Dispat
     target
 }
 
+/**
+ * Downloads Fabric API for the selected Minecraft version. Existing fabric-api*.jar files are skipped.
+ * Mirrors the Windows launcher behaviour: one API jar inside the instance mods folder.
+ */
+suspend fun installFabricApi(context: Context, minecraftVersion: String): File = withContext(Dispatchers.IO) {
+    val dir = File(context.getExternalFilesDir(null), ".minecraft/mods").apply { mkdirs() }
+    val existing = dir.listFiles { f -> f.isFile && f.name.matches(Regex("fabric-api.*\\.jar", RegexOption.IGNORE_CASE)) }
+    if (!existing.isNullOrEmpty()) return@withContext existing.first()
+
+    val encodedGame = URLEncoder.encode("[\"$minecraftVersion\"]", "UTF-8")
+    val encodedLoader = URLEncoder.encode("[\"fabric\"]", "UTF-8")
+    val raw = request("https://api.modrinth.com/v2/project/fabric-api/version?game_versions=$encodedGame&loaders=$encodedLoader")
+    val versions = JSONArray(raw)
+    if (versions.length() == 0) throw RuntimeException("没有适配 $minecraftVersion 的 Fabric API")
+
+    var fileUrl = ""
+    var fileName = ""
+    for (i in 0 until versions.length()) {
+        val files = versions.optJSONObject(i)?.optJSONArray("files") ?: continue
+        for (j in 0 until files.length()) {
+            val f = files.optJSONObject(j) ?: continue
+            if (f.optBoolean("primary", false) || j == 0) {
+                fileUrl = f.optString("url")
+                fileName = f.optString("filename")
+                if (fileUrl.isNotEmpty()) break
+            }
+        }
+        if (fileUrl.isNotEmpty()) break
+    }
+    if (fileUrl.isEmpty()) throw RuntimeException("Fabric API 没有可用下载文件")
+    if (fileName.isEmpty()) fileName = "fabric-api.jar"
+    val target = File(dir, fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_"))
+    val conn = URL(fileUrl).openConnection() as HttpURLConnection
+    conn.connectTimeout = 15000
+    conn.readTimeout = 60000
+    conn.instanceFollowRedirects = true
+    conn.setRequestProperty("User-Agent", USER_AGENT)
+    try {
+        if (conn.responseCode !in 200..299) throw RuntimeException("Fabric API 下载失败 HTTP ${conn.responseCode}")
+        conn.inputStream.use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } }
+    } finally {
+        conn.disconnect()
+    }
+    target
+}
+
 fun installedModFiles(context: Context): List<File> {
     val dir = File(context.getExternalFilesDir(null), ".minecraft/mods")
-    return dir.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.sortedBy { it.name } ?: emptyList()
+    return dir.listFiles { f -> f.isFile && (f.name.endsWith(".jar") || f.name.endsWith(".jar.disabled")) }
+        ?.sortedBy { it.name } ?: emptyList()
 }
 
 suspend fun fetchGameVersions(): List<GameVersion> {
