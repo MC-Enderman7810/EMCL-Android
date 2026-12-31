@@ -43,7 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class EmclActivity : AppCompatActivity() {
@@ -690,7 +692,7 @@ fun VersionPage(modifier: Modifier = Modifier) {
             ) { Text("加载器安装（Fabric / Forge / OptiFine）", fontSize = 12.sp) }
         }
         item {
-            PageHeader("版本管理", "Mojang 版本清单 · BMCLAPI 镜像")
+            PageHeader("版本管理", "Mojang 版本清单 · api.emcl.life")
         }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -830,35 +832,105 @@ fun SettingsPage(modifier: Modifier = Modifier) {
             }
         }
     }
-    val javaReady = remember { PojavBridge.javaRuntimePresent(context as AppCompatActivity) }
+    var javaReady by remember { mutableStateOf(PojavBridge.javaRuntimePresent(context as AppCompatActivity)) }
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<EmclUpdate?>(null) }
     var updateState by remember { mutableStateOf("") }
-    var accountName by remember { mutableStateOf(EmclAccount.displayName(context)) }
+    var accounts by remember { mutableStateOf(EmclAccounts.list(context)) }
+    var selectedAccountId by remember { mutableStateOf(EmclAccounts.selected(context).id) }
+    var accountName by remember { mutableStateOf(EmclAccounts.displayName(context)) }
     var accountSaved by remember { mutableStateOf("") }
+    var runtimeStatus by remember { mutableStateOf("") }
+    var runtimeBusy by remember { mutableStateOf(false) }
     var tpServer by remember { mutableStateOf(EmclThirdParty.server(context) ?: "https://littleskin.cn/api/yggdrasil") }
     var tpUser by remember { mutableStateOf("") }
     var tpPassword by remember { mutableStateOf("") }
     var tpStatus by remember { mutableStateOf("") }
+    fun reloadAccounts() {
+        accounts = EmclAccounts.list(context)
+        selectedAccountId = EmclAccounts.selected(context).id
+        accountName = EmclAccounts.displayName(context)
+    }
     val microsoftLogin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            accountName = EmclAccount.displayName(context)
+            reloadAccounts()
             accountSaved = "微软账户已登录：$accountName"
         }
     }
     LaunchedEffect(Unit) { update = EmclRemote.latestUpdate() }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
-        item { PageHeader("设置", "目录、Java、内存与主题") }
+        item { PageHeader("设置", "目录、Java 运行时、多账户与主题") }
         item {
             Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(18.dp)) {
-                    SettingRow("Java 运行时", if (javaReady) "已安装" else "未安装")
+                    SettingRow("Java 运行时", if (javaReady) "Java 17/21 已就绪" else "仅内置 Java 8")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("游戏目录", "/storage/emulated/0/EMCL")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("最大内存", "2048 MB")
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("版本隔离", "开启")
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Java 运行时下载", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = EmclDeep)
+                    Text("从 api.emcl.life 下载 Java 17 / Java 21；Java 8 仍内置在安装包中。首次启动对应版本时会自动下载。",
+                        fontSize = 11.sp, color = Color(0xFF60758C), modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                    Text("已安装：" + EmclRuntime.describe(context), fontSize = 11.sp, color = EmclDeep,
+                        modifier = Modifier.padding(bottom = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !runtimeBusy,
+                            onClick = {
+                                runtimeBusy = true
+                                runtimeStatus = "正在准备 Java 17…"
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            EmclRuntime.ensure(context, 17) { msg ->
+                                                android.os.Handler(android.os.Looper.getMainLooper()).post { runtimeStatus = msg }
+                                            }
+                                        }
+                                    }.onSuccess {
+                                        javaReady = PojavBridge.javaRuntimePresent(context as AppCompatActivity)
+                                        runtimeStatus = "Java 17 已下载并安装"
+                                    }.onFailure {
+                                        runtimeStatus = "下载失败：${it.message}"
+                                    }
+                                    runtimeBusy = false
+                                }
+                            }
+                        ) { Text("下载 Java 17", fontSize = 12.sp) }
+                        OutlinedButton(
+                            enabled = !runtimeBusy,
+                            onClick = {
+                                runtimeBusy = true
+                                runtimeStatus = "正在准备 Java 21…"
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            EmclRuntime.ensure(context, 21) { msg ->
+                                                android.os.Handler(android.os.Looper.getMainLooper()).post { runtimeStatus = msg }
+                                            }
+                                        }
+                                    }.onSuccess {
+                                        javaReady = PojavBridge.javaRuntimePresent(context as AppCompatActivity)
+                                        runtimeStatus = "Java 21 已下载并安装"
+                                    }.onFailure {
+                                        runtimeStatus = "下载失败：${it.message}"
+                                    }
+                                    runtimeBusy = false
+                                }
+                            }
+                        ) { Text("下载 Java 21", fontSize = 12.sp) }
+                    }
+                    if (runtimeStatus.isNotEmpty()) {
+                        Text(runtimeStatus, fontSize = 11.sp, color = EmclBlue,
+                            modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
             }
         }
@@ -917,12 +989,39 @@ fun SettingsPage(modifier: Modifier = Modifier) {
             Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(18.dp)) {
                     val msName = EmclAccount.microsoftName(context)
+                    val currentAccount = accounts.firstOrNull { it.id == selectedAccountId } ?: EmclAccounts.selected(context)
                     Text("账户", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(
-                        if (msName != null) "当前：微软账户 $msName" else "当前：离线账户 $accountName",
+                    Text("当前账户：${currentAccount.display}",
                         fontSize = 11.sp, color = Color(0xFF60758C),
                         modifier = Modifier.padding(top = 4.dp)
                     )
+                    Text("已保存 ${accounts.size} 个账户；启动游戏时使用当前选中的账户。",
+                        fontSize = 10.sp, color = Color(0xFF60758C),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    accounts.forEach { acc ->
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(acc.display, fontSize = 12.sp,
+                                    fontWeight = if (acc.id == selectedAccountId) FontWeight.Bold else FontWeight.Normal)
+                                if (acc.id == selectedAccountId) {
+                                    Text("当前使用", fontSize = 9.sp, color = EmclBlue)
+                                }
+                            }
+                            if (acc.id != selectedAccountId) {
+                                TextButton(onClick = {
+                                    EmclAccounts.select(context, acc.id)
+                                    reloadAccounts()
+                                    accountSaved = "已切换到：${acc.name}"
+                                }) { Text("使用", fontSize = 11.sp) }
+                            }
+                            TextButton(onClick = {
+                                EmclAccounts.remove(context, acc.id)
+                                reloadAccounts()
+                                accountSaved = "已移除账户：${acc.name}"
+                            }) { Text("删除", fontSize = 11.sp, color = Color(0xFFB45353)) }
+                        }
+                    }
                     OutlinedTextField(
                         value = accountName,
                         onValueChange = { accountName = it },
@@ -932,11 +1031,9 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                         Button(onClick = {
-                            EmclAccount.setName(context, accountName)
-                            EmclAccount.setMicrosoftName(context, null)
-                            EmclThirdParty.setAccount(context, null, null)
-                            accountName = EmclAccount.name(context)
-                            accountSaved = "已保存离线账户：$accountName"
+                            EmclAccounts.addOffline(context, accountName)
+                            reloadAccounts()
+                            accountSaved = "已保存并切换到离线账户：$accountName"
                         }) { Text("保存离线账户", fontSize = 12.sp) }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -944,12 +1041,12 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                         Button(onClick = {
                             microsoftLogin.launch(Intent(context, EmclMicrosoftLoginActivity::class.java))
                         }) { Text("微软登录", fontSize = 12.sp) }
-                        if (msName != null) {
+                        if (currentAccount.type == "microsoft") {
                             TextButton(onClick = {
-                                EmclAccount.setMicrosoftName(context, null)
-                                accountName = EmclAccount.name(context)
-                                accountSaved = "已退出微软账户"
-                            }) { Text("退出微软账户", fontSize = 11.sp) }
+                                EmclAccounts.remove(context, currentAccount.id)
+                                reloadAccounts()
+                                accountSaved = "已移除微软账户"
+                            }) { Text("移除微软账户", fontSize = 11.sp) }
                         }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -982,7 +1079,7 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                                 tpStatus = "第三方登录中…"
                                 runCatching { EmclThirdParty.login(context, tpServer, tpUser, tpPassword) }
                                     .onSuccess {
-                                        accountName = EmclAccount.displayName(context)
+                                        reloadAccounts()
                                         accountSaved = "第三方账户已登录：$accountName"
                                         tpStatus = "登录成功"
                                     }
@@ -1003,7 +1100,7 @@ fun SettingsPage(modifier: Modifier = Modifier) {
                         Text(accountSaved, fontSize = 11.sp, color = EmclBlue,
                             modifier = Modifier.padding(top = 6.dp))
                     }
-                    Text("离线账户与微软账户互斥，保存离线账户会退出在线账户",
+                    Text("可同时保存离线、微软和第三方账户；启动游戏时使用列表里选中的账户。",
                         fontSize = 10.sp, color = Color(0xFF60758C),
                         modifier = Modifier.padding(top = 6.dp))
                 }
@@ -1067,7 +1164,7 @@ fun SettingRow(title: String, value: String) {
 @Composable
 fun AboutPage(modifier: Modifier = Modifier) {
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
-        item { PageHeader("关于与鸣谢", "EMCL Android 1.0.0") }
+        item { PageHeader("关于与鸣谢", "EMCL Android 1.4.0") }
         item {
             Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(20.dp)) {

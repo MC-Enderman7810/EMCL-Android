@@ -70,6 +70,7 @@ object EmclThirdParty {
                 this.selectedVersion = "1.20.1"
             }
             account.save()
+            EmclAccounts.addThirdParty(context, base, name)
             EmclAccount.setMicrosoftName(context, null)
             EmclThirdParty.setAccount(context, base, name)
             account

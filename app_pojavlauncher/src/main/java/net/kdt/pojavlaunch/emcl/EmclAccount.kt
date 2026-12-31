@@ -31,10 +31,9 @@ object EmclAccount {
         }.apply()
     }
 
-    fun displayName(context: Context): String =
-        microsoftName(context) ?: EmclThirdParty.accountName(context) ?: name(context)
+    fun displayName(context: Context): String = EmclAccounts.displayName(context)
 
-    fun isMicrosoft(context: Context): Boolean = microsoftName(context) != null
+    fun isMicrosoft(context: Context): Boolean = EmclAccounts.selected(context).type == "microsoft"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

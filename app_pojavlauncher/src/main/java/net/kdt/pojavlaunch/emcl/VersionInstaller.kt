@@ -83,7 +83,8 @@ suspend fun installVersion(
     versionDir.mkdirs()
 
     onProgress("获取 $versionId 的版本 JSON…")
-    val jsonText = getText("https://bmclapi2.bangbang93.com/version/$versionId/json")
+    val jsonText = runCatching { getText("https://api.emcl.life/api/android/version/${java.net.URLEncoder.encode(versionId, "UTF-8")}/json") }
+        .getOrElse { getText("https://bmclapi2.bangbang93.com/version/$versionId/json") }
     val json = JSONObject(jsonText)
     File(versionDir, "$versionId.json").writeText(jsonText, Charsets.UTF_8)
 
@@ -143,9 +144,23 @@ suspend fun installVersion(
         }
     }
 
+    val jv = json.optJSONObject("javaVersion")
+    val requiredJava = when {
+        jv == null -> 8
+        jv.optString("component").equals("jre-legacy", ignoreCase = true) -> 8
+        jv.optInt("majorVersion", 0) > 0 -> jv.optInt("majorVersion", 0)
+        else -> 8
+    }
+    onProgress("检查 Java $requiredJava 运行时…")
+    try {
+        EmclRuntime.ensure(context, requiredJava) { msg -> onProgress(msg) }
+    } catch (e: Exception) {
+        throw RuntimeException("版本文件已下载，但 Java $requiredJava 运行时下载失败：${e.message}")
+    }
+
     onProgress("写入版本清单…")
     File(versionDir, "$versionId.json").writeText(jsonText, Charsets.UTF_8)
-    onProgress("安装完成：客户端和依赖已下载")
+    onProgress("安装完成：客户端、依赖与 Java 运行时已就绪")
     versionDir
 }
 

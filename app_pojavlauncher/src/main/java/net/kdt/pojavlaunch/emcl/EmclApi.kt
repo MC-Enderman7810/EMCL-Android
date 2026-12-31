@@ -27,7 +27,9 @@ data class GameVersion(
     val releaseTime: String
 )
 
-private const val USER_AGENT = "EMCL-Android/1.0 (https://www.emcl.life)"
+private const val USER_AGENT = "EMCL-Android/1.4.0 (https://www.emcl.life)"
+private const val EMCL_API = "https://api.emcl.life"
+private const val EMCL_WWW = "https://www.emcl.life"
 
 private suspend fun request(url: String): String = withContext(Dispatchers.IO) {
     val conn = URL(url).openConnection() as HttpURLConnection
@@ -177,24 +179,43 @@ fun installedModFiles(context: Context): List<File> {
 }
 
 suspend fun fetchGameVersions(): List<GameVersion> {
-    val raw = request("https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json")
+    // 新版优先直连 api.emcl.life；接口不可用时回退 BMCLAPI 镜像。
+    val urls = listOf(
+        "$EMCL_API/api/android/versions",
+        "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json"
+    )
+    var last: Exception? = null
+    var raw: String? = null
+    for (u in urls) {
+        try {
+            raw = request(u)
+            break
+        } catch (e: Exception) {
+            last = e
+        }
+    }
+    if (raw == null) throw last ?: RuntimeException("版本清单加载失败")
     val versions = JSONObject(raw).optJSONArray("versions") ?: JSONArray()
     val out = ArrayList<GameVersion>(versions.length())
     for (i in 0 until versions.length()) {
         val o = versions.optJSONObject(i) ?: continue
+        val id = o.optString("id")
+        if (id.isBlank()) continue
         out.add(
             GameVersion(
-                id = o.optString("id"),
+                id = id,
                 type = o.optString("type"),
                 releaseTime = o.optString("releaseTime")
             )
         )
     }
+    if (out.isEmpty()) throw RuntimeException("版本清单为空")
     return out
 }
 
 suspend fun downloadVersionJson(context: Context, id: String): File = withContext(Dispatchers.IO) {
-    val raw = request("https://bmclapi2.bangbang93.com/version/$id/json")
+    val raw = runCatching { request("$EMCL_API/api/android/version/${URLEncoder.encode(id, "UTF-8")}/json") }
+        .getOrElse { request("https://bmclapi2.bangbang93.com/version/$id/json") }
     val dir = File(context.getExternalFilesDir(null), ".minecraft/versions/$id")
     dir.mkdirs()
     val target = File(dir, "$id.json")

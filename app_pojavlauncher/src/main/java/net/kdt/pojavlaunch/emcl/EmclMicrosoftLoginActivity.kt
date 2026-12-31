@@ -122,8 +122,7 @@ class EmclMicrosoftLoginActivity : AppCompatActivity() {
                 }
             },
             DoneListener { account: MinecraftAccount ->
-                EmclThirdParty.setAccount(this, null, null)
-                EmclAccount.setMicrosoftName(this, account.username)
+                EmclAccounts.addMicrosoft(this, account.username)
                 setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_USERNAME, account.username))
                 Toast.makeText(this, "已登录：${account.username}", Toast.LENGTH_SHORT).show()
                 finish()

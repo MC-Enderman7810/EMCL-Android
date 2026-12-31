@@ -19,24 +19,23 @@ object PojavBridge {
         Tools.initStorageConstants(activity)
         EmclOptiFine.prepare(activity, versionId)
 
-        val savedMicrosoft = EmclAccount.microsoftName(activity)?.let { MinecraftAccount.load(it) }
-        val savedThirdParty = EmclThirdParty.accountName(activity)?.let { MinecraftAccount.load(it) }
-        val account = when {
-            savedThirdParty != null && savedThirdParty.accessToken != "0" -> {
-                savedThirdParty.apply { selectedVersion = versionId }
-            }
-            savedMicrosoft != null && savedMicrosoft.isMicrosoft -> {
-                savedMicrosoft.apply { selectedVersion = versionId }
-            }
+        val entry = EmclAccounts.selected(activity)
+        EmclAccounts.select(activity, entry.id)
+        val account = when (entry.type) {
+            "microsoft" -> MinecraftAccount.load(entry.name)?.takeIf { it.isMicrosoft }
+                ?: throw RuntimeException("微软账户 ${entry.name} 的登录缓存缺失，请重新登录")
+            "thirdparty" -> MinecraftAccount.load(entry.name)?.takeIf { it.accessToken != "0" }
+                ?: throw RuntimeException("第三方账户 ${entry.name} 的登录缓存缺失，请重新登录")
             else -> MinecraftAccount().apply {
-            username = EmclAccount.name(activity)
-            accessToken = "0"
-            clientToken = "0"
-            profileId = "00000000-0000-0000-0000-000000000000"
-            selectedVersion = versionId
-            isMicrosoft = false
+                username = entry.name
+                accessToken = "0"
+                clientToken = "0"
+                profileId = "00000000-0000-0000-0000-000000000000"
+                selectedVersion = versionId
+                isMicrosoft = false
             }
         }
+        account.apply { selectedVersion = versionId }
         account.save()
         PojavProfile.setCurrentProfile(activity, account.username)
 
@@ -57,6 +56,26 @@ object PojavBridge {
         prepareNatives()
 
         val versionInfo = Tools.getVersionInfo(versionId)
+        val requiredJava = versionInfo.javaVersion?.let { jv ->
+            when {
+                jv.component.equals("jre-legacy", ignoreCase = true) -> 8
+                jv.majorVersion > 0 -> jv.majorVersion
+                else -> 8
+            }
+        } ?: 8
+        try {
+            var last = ""
+            EmclRuntime.ensure(activity, requiredJava) { msg ->
+                if (msg != last && (msg.startsWith("正在") || msg.startsWith("Java"))) {
+                    last = msg
+                    Tools.runOnUiThread {
+                        android.widget.Toast.makeText(activity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            throw RuntimeException("Java $requiredJava 运行时准备失败：${e.message}")
+        }
         if (!NewJREUtil.installNewJreIfNeeded(activity, versionInfo)) {
             throw RuntimeException("缺少兼容的 Java 运行时")
         }
@@ -124,7 +143,6 @@ object PojavBridge {
 
     fun javaRuntimePresent(activity: AppCompatActivity): Boolean {
         Tools.initStorageConstants(activity)
-        val runtimes = java.io.File(Tools.MULTIRT_HOME ?: return false)
-        return runtimes.exists() && runtimes.listFiles()?.any { it.isDirectory } == true
+        return kotlin.runCatching { EmclRuntime.anyJava17Or21(activity) }.getOrDefault(false)
     }
 }
