@@ -679,7 +679,7 @@ fun VersionPage(modifier: Modifier = Modifier) {
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             OutlinedButton(
-                onClick = { context.startActivity(Intent(context, net.kdt.pojavlaunch.LauncherActivity::class.java)) },
+                onClick = { context.startActivity(Intent(context, EmclLoaderActivity::class.java)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)
             ) { Text("加载器安装（Fabric / Forge / OptiFine）", fontSize = 12.sp) }
         }

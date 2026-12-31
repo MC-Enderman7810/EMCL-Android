@@ -76,6 +76,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".emcl.EmclLoaderActivity"
+            android:exported="false"
+            android:label="Forge / OptiFine 安装"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".ImportControlActivity"
             android:configChanges="keyboard|keyboardHidden"
             android:exported="true"
