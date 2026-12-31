@@ -1,6 +1,9 @@
 package net.kdt.pojavlaunch.emcl
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -9,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -31,6 +35,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -174,6 +181,40 @@ fun HomePage(modifier: Modifier = Modifier) {
     var announcements by remember { mutableStateOf<List<EmclAnnouncement>>(emptyList()) }
     var latestUpdate by remember { mutableStateOf<EmclUpdate?>(null) }
     var accountName by remember { mutableStateOf("Player") }
+
+    // 从系统文件管理器分享/打开 .jar 返回启动器时，刷新首页的模组计数。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                modCount = installedModFiles(context).size
+                versionCount = installedVersionIds(context).size
+                activeVersion = selectedVersion(context) ?: installedVersionIds(context).firstOrNull()
+                accountName = EmclAccount.displayName(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == EmclShareImport.ACTION_MOD_IMPORTED) {
+                    modCount = installedModFiles(context).size
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(EmclShareImport.ACTION_MOD_IMPORTED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
 
     LaunchedEffect(Unit) {
         modCount = installedModFiles(context).size

@@ -14,6 +14,8 @@ import java.io.File
  * 失败时给出可读 Toast，不崩溃、不覆盖已有同名文件。
  */
 object EmclShareImport {
+    const val ACTION_MOD_IMPORTED = "com.emcl.launcher.MOD_IMPORTED"
+
     @JvmStatic
     fun handle(activity: AppCompatActivity, intent: Intent?) {
         if (intent == null) return
@@ -48,6 +50,9 @@ object EmclShareImport {
                 } ?: throw IllegalStateException("无法读取分享的文件")
                 activity.runOnUiThread {
                     Toast.makeText(activity, "已导入模组：${target.name}", Toast.LENGTH_LONG).show()
+                    activity.sendBroadcast(
+                        Intent(ACTION_MOD_IMPORTED).setPackage(activity.packageName)
+                    )
                 }
             } catch (error: Exception) {
                 activity.runOnUiThread {
