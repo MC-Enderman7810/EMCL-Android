@@ -17,6 +17,7 @@ object PojavBridge {
     fun launch(activity: AppCompatActivity, versionId: String) {
         LauncherPreferences.loadPreferences(activity)
         Tools.initStorageConstants(activity)
+        EmclOptiFine.prepare(activity, versionId)
 
         val savedMicrosoft = EmclAccount.microsoftName(activity)?.let { MinecraftAccount.load(it) }
         val savedThirdParty = EmclThirdParty.accountName(activity)?.let { MinecraftAccount.load(it) }
