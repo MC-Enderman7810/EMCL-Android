@@ -676,6 +676,12 @@ fun VersionPage(modifier: Modifier = Modifier) {
         }
     }
 
+    // 本地安装的 Forge/NeoForge/Quilt 等版本通常不在 Mojang 清单里；始终把它们置顶显示，否则装完无法选中。
+    val installedOnly = installed
+        .filter { id -> versions.none { it.id == id } }
+        .sorted()
+        .map { GameVersion(it, "installed", "") }
+
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             OutlinedButton(
@@ -718,7 +724,7 @@ fun VersionPage(modifier: Modifier = Modifier) {
                 }
             }
         }
-        items(versions.filter {
+        items((installedOnly + versions).filter {
             val f = filter.replace('。', '.').replace('．', '.')
             f.isBlank() || it.id.contains(f, ignoreCase = true)
         }) { v ->
@@ -731,10 +737,10 @@ fun VersionPage(modifier: Modifier = Modifier) {
                             Spacer(Modifier.width(8.dp))
                             AssistChip(
                                 onClick = {},
-                                label = { Text(if (v.type == "release") "正式版" else if (v.type == "snapshot") "快照" else v.type, fontSize = 9.sp) }
+                                label = { Text(if (v.type == "release") "正式版" else if (v.type == "snapshot") "快照" else if (v.type == "installed") "已安装" else v.type, fontSize = 9.sp) }
                             )
                         }
-                        Text(v.releaseTime.take(10), fontSize = 10.sp, color = Color(0xFF60758C))
+                        Text(if (v.releaseTime.isNotBlank()) v.releaseTime.take(10) else "本地已安装版本", fontSize = 10.sp, color = Color(0xFF60758C))
                     }
                     if (v.id in installed) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
