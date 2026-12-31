@@ -27,6 +27,7 @@
         android:allowBackup="true"
         android:allowNativeHeapPointerTagging="false"
         android:appCategory="game"
+        android:usesCleartextTraffic="true"
         android:hasFragileUserData="true"
         android:icon="@drawable/emcl_icon"
         android:isGame="true"
