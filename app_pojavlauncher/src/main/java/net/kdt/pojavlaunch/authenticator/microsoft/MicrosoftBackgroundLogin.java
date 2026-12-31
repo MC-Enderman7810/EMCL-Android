@@ -74,16 +74,40 @@ public class MicrosoftBackgroundLogin {
         sExecutorService.execute(() -> {
             try {
                 notifyProgress(progressListener, 1);
-                String accessToken = acquireAccessToken(mIsRefresh, mAuthCode);
+                String accessToken;
+                try {
+                    accessToken = acquireAccessToken(mIsRefresh, mAuthCode);
+                } catch (Exception e) {
+                    throw new RuntimeException("获取 Microsoft 令牌失败：" + e.getMessage(), e);
+                }
                 notifyProgress(progressListener, 2);
-                String xboxLiveToken = acquireXBLToken(accessToken);
+                String xboxLiveToken;
+                try {
+                    xboxLiveToken = acquireXBLToken(accessToken);
+                } catch (Exception e) {
+                    throw new RuntimeException("Xbox Live 认证失败：" + e.getMessage(), e);
+                }
                 notifyProgress(progressListener, 3);
-                String[] xsts = acquireXsts(xboxLiveToken);
+                String[] xsts;
+                try {
+                    xsts = acquireXsts(xboxLiveToken);
+                } catch (Exception e) {
+                    throw new RuntimeException("XSTS 授权失败：" + e.getMessage(), e);
+                }
                 notifyProgress(progressListener, 4);
-                String mcToken = acquireMinecraftToken(xsts[0], xsts[1]);
+                String mcToken;
+                try {
+                    mcToken = acquireMinecraftToken(xsts[0], xsts[1]);
+                } catch (Exception e) {
+                    throw new RuntimeException("获取 Minecraft 令牌失败：" + e.getMessage(), e);
+                }
                 notifyProgress(progressListener, 5);
-                fetchOwnedItems(mcToken);
-                checkMcProfile(mcToken);
+                try {
+                    fetchOwnedItems(mcToken);
+                    checkMcProfile(mcToken);
+                } catch (Exception e) {
+                    throw new RuntimeException("读取 Minecraft 档案失败（请确认该微软账号已购买 Minecraft Java 版并已创建角色）：" + e.getMessage(), e);
+                }
 
                 MinecraftAccount acc = MinecraftAccount.load(mcName);
                 if(acc == null) acc = new MinecraftAccount();
@@ -120,7 +144,7 @@ public class MicrosoftBackgroundLogin {
                 "client_id", "00000000402b5328",
                 isRefresh ? "refresh_token" : "code", authcode,
                 "grant_type", isRefresh ? "refresh_token" : "authorization_code",
-                "redirect_url", "https://login.live.com/oauth20_desktop.srf",
+                "redirect_uri", "https://login.live.com/oauth20_desktop.srf",
                 "scope", "service::user.auth.xboxlive.com::MBI_SSL"
         );
 
@@ -158,7 +182,7 @@ public class MicrosoftBackgroundLogin {
         JSONObject properties = new JSONObject();
         properties.put("AuthMethod", "RPS");
         properties.put("SiteName", "user.auth.xboxlive.com");
-        properties.put("RpsTicket", accessToken);
+        properties.put("RpsTicket", "d=" + accessToken);
         data.put("Properties",properties);
         data.put("RelyingParty", "http://auth.xboxlive.com");
         data.put("TokenType", "JWT");
@@ -348,6 +372,22 @@ public class MicrosoftBackgroundLogin {
         if(conn.getResponseCode() == 429) {
             return new PresentedException(R.string.microsoft_login_retry_later);
         }
-        return new RuntimeException(conn.getResponseMessage());
+        String detail = "";
+        try {
+            java.io.InputStream es = conn.getErrorStream();
+            if (es != null) {
+                String body = Tools.read(es);
+                try {
+                    JSONObject jo = new JSONObject(body);
+                    detail = jo.optString("errorMessage", jo.optString("error_description", jo.optString("error", "")));
+                } catch (JSONException ignored) {
+                    detail = body.trim();
+                }
+            }
+        } catch (Exception ignored) { }
+        if (detail.length() > 180) detail = detail.substring(0, 180);
+        String message = conn.getResponseMessage();
+        if (!detail.isEmpty()) message = message + "：" + detail;
+        return new RuntimeException(message);
     }
 }
