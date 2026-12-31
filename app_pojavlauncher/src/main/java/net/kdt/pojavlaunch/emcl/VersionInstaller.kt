@@ -12,7 +12,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val UA = "EMCL-Android/1.0"
+private const val UA = "EMCL-Android/1.4.0"
 
 private fun getText(url: String): String {
     val conn = URL(url).openConnection() as HttpURLConnection
@@ -48,6 +48,25 @@ private fun downloadFile(url: String, target: File) {
     } finally {
         conn.disconnect()
     }
+}
+
+private fun downloadAsset(hash: String, target: File) {
+    if (target.exists() && target.length() > 0) return
+    val path = "${hash.take(2)}/$hash"
+    val mirrors = listOf(
+        "https://bmclapi2.bangbang93.com/assets/$path",
+        "https://resources.download.minecraft.net/$path"
+    )
+    var last: Exception? = null
+    for (url in mirrors) {
+        try {
+            downloadFile(url, target)
+            return
+        } catch (error: Exception) {
+            last = error
+        }
+    }
+    throw last ?: RuntimeException("资源下载失败")
 }
 
 /**
@@ -113,7 +132,7 @@ suspend fun installVersion(
                         batch.map { hash ->
                             async {
                                 val target = File(root, "assets/objects/${hash.take(2)}/$hash")
-                                downloadFile("https://resources.download.minecraft.net/${hash.take(2)}/$hash", target)
+                                downloadAsset(hash, target)
                             }
                         }.awaitAll()
                     }
