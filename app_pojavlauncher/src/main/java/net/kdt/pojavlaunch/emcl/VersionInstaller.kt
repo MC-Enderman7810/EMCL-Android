@@ -54,8 +54,8 @@ private fun downloadAsset(hash: String, target: File) {
     if (target.exists() && target.length() > 0) return
     val path = "${hash.take(2)}/$hash"
     val mirrors = listOf(
-        "https://bmclapi2.bangbang93.com/assets/$path",
-        "https://resources.download.minecraft.net/$path"
+        "https://resources.download.minecraft.net/$path",
+        "https://bmclapi2.bangbang93.com/assets/$path"
     )
     var last: Exception? = null
     for (url in mirrors) {
@@ -127,7 +127,7 @@ suspend fun installVersion(
                     if (hash.length < 2) null else hash
                 }
                 var done = 0
-                pending.chunked(12).forEach { batch ->
+                pending.chunked(24).forEach { batch ->
                     coroutineScope {
                         batch.map { hash ->
                             async {
