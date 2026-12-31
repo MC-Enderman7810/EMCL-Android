@@ -42,7 +42,14 @@ import java.io.File
 class EmclActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EmclShareImport.handle(this, intent)
         setContent { EmclApp() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        EmclShareImport.handle(this, intent)
     }
 }
 

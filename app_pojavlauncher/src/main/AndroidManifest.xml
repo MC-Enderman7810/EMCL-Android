@@ -51,10 +51,28 @@
             android:name=".emcl.EmclActivity"
             android:exported="true"
             android:label="EMCL"
+            android:launchMode="singleTop"
             android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 从系统文件管理器 / 浏览器“打开方式”或“分享”接收 .jar 模组 -->
+            <intent-filter android:label="导入模组到 EMCL">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/java-archive" />
+                <data android:mimeType="application/x-java-archive" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+            <intent-filter android:label="分享模组到 EMCL">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/java-archive" />
+                <data android:mimeType="application/x-java-archive" />
+                <data android:mimeType="application/zip" />
             </intent-filter>
         </activity>
         <activity
