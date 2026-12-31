@@ -44,7 +44,7 @@ class EmclMicrosoftLoginActivity : AppCompatActivity() {
             setBackgroundColor(Color.WHITE)
         }
         status = TextView(this).apply {
-            text = "正在打开 Microsoft 登录…"
+            text = "正在打开 Microsoft 登录…（构建 1.4.0-fix2）"
             textSize = 13f
             setPadding(32, 24, 32, 18)
             setTextColor(Color.rgb(28, 52, 80))
